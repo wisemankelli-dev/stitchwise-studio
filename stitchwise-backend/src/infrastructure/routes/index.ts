@@ -24,4 +24,3 @@ export { createPatternsRouter } from "./patterns";
 export { createPatternGrantRouter } from "./patternGrants";
 export { createAdminDbBackupRouter } from "./adminDbBackup";
 export { createAdminDbSeedRouter } from "./adminDbSeed";
-export { createDiagIpRouter } from "./diagIp";
