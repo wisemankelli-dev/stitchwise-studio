@@ -1,7 +1,7 @@
 import express from "express";
 import path from "node:path";
 import cors from "cors";
-import rateLimit from "express-rate-limit";
+import { applyProxyTrust, createApiRateLimiter } from "./infrastructure/http/rateLimit";
 import { PrismaClient } from "@prisma/client";
 import { createHealthRouter, createInquiryRouter, createWorkshopRouter, createStitchRouter, createAuthRouter, createPaymentRouter, createStripeWebhookRouter, resolveWebhookPath, createMarketplaceRouter, createCollageRouter, createShowcaseRouter, createFabricEstimatorRouter, createQuiltBlockRouter, createAIEmbroideryRouter, createAICollageRouter, createAIUsageRouter, createEstimatorRouter, createPatternEditorRouter, createPatternExportRouter, createLineArtRouter, createTextToImageRouter, createAIJobsRouter, createPatternPersistenceRouter, createPatternsRouter, createPatternGrantRouter, createAdminDbBackupRouter, createAdminDbSeedRouter } from "./infrastructure/routes";
 import { ensureDatabaseReady, ensureDatabaseUsable } from "./infrastructure/db/dbSelfHeal";
@@ -23,6 +23,13 @@ function log(event: string, meta?: Record<string, unknown>): void {
  */
 export async function createApp(): Promise<express.Application> {
   const app = express();
+
+  // The app runs behind the platform's single reverse proxy, so without this
+  // `req.ip` is the proxy and every visitor shares one rate-limit bucket.
+  // Trust exactly one hop (not `true`: that would trust a client-forged
+  // leftmost X-Forwarded-For entry and let one visitor mint unlimited
+  // buckets). Must precede the rate limiter below.
+  applyProxyTrust(app);
 
   // Boot-time grant-asset load — the paid pattern payloads are NOT in this repo
   // (see infrastructure/data/patternGrantData.ts); they are staged into the
@@ -72,15 +79,10 @@ export async function createApp(): Promise<express.Application> {
   // JSON body parser for all other routes
   app.use(express.json({ limit: "10mb" }));
 
-  // Rate limiting
-  app.use(
-    rateLimit({
-      windowMs: 60 * 1000, // 1 minute
-      max: 100,
-      standardHeaders: true,
-      legacyHeaders: false,
-    }),
-  );
+  // Rate limiting — one bucket per client address (see
+  // infrastructure/http/rateLimit.ts). Mounted after the Stripe webhook so a
+  // busy shop never delays or rejects a payment event.
+  app.use(createApiRateLimiter());
 
   // Repositories
   const inquiryRepo = new PrismaProjectInquiryRepo(prisma);
