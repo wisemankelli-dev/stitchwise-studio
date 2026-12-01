@@ -295,4 +295,48 @@ describe("AI Collage API Routes", () => {
       expect(res.body.data.fabricColors.length).toBeGreaterThanOrEqual(1);
     }, 15000);
   });
+
+  describe("POST /api/collage/export-pdf", () => {
+    it("exports a traced collage, whose regions array is always empty", async () => {
+      const { default: sharp } = await import("sharp");
+      const { traceColoringPageIntoPieces } = await import("../infrastructure/services/coloringPageTracing");
+
+      // A transparent-background colouring page: the tracer follows ink
+      // boundaries, so it returns cut pieces and an empty regions array. The
+      // export used to answer 400 "No pattern regions provided" for exactly
+      // this shape.
+      const page = await sharp(
+        Buffer.from(`
+          <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+            <rect x="60" y="60" width="200" height="220" fill="none" stroke="black" stroke-width="6" />
+            <circle cx="420" cy="300" r="110" fill="none" stroke="black" stroke-width="6" />
+          </svg>
+        `),
+      ).png().toBuffer();
+      const traced = await traceColoringPageIntoPieces(page);
+      expect(traced.pieces.length).toBeGreaterThan(0);
+
+      const res = await request(app)
+        .post("/api/collage/export-pdf")
+        .send({
+          name: "Traced Page",
+          regions: [],
+          pieces: traced.pieces,
+          canvasWidth: 400,
+          canvasHeight: 400,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toContain("application/pdf");
+      expect(Number(res.headers["content-length"])).toBeGreaterThan(1000);
+    }, 20000);
+
+    it("still rejects a body with neither regions nor pieces", async () => {
+      const res = await request(app)
+        .post("/api/collage/export-pdf")
+        .send({ name: "Empty", regions: [] });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("No pattern regions provided");
+    });
+  });
 });

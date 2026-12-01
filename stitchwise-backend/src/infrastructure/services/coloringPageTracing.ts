@@ -9,6 +9,12 @@
  */
 import sharp from "sharp";
 import type { CollagePiece } from "../../domain/ai/collageAI";
+import {
+  binarizeImage,
+  detectBackgroundColor,
+  invertIfDark,
+  replaceBackgroundWithWhite,
+} from "../../domain/stitch/lineArtConverter";
 
 const WORK_SIZE = 512;
 const INK_THRESHOLD = 120;
@@ -31,20 +37,51 @@ export interface ColoringPageTracingResult {
 /**
  * Trace enclosed white cells in line art into normalized collage pieces.
  *
- * The analysis canvas is a centered 512×512 cover resize, as image generation
- * produces square artwork. The original image is retained as the reference
+ * The analysis canvas is the whole upload, scaled to fit inside 512×512 and
+ * padded with white — never cropped. A centred cover crop used to cut the
+ * edges off a phone photo, so thin lines and off-centre art were sliced into
+ * strips or lost entirely. The original image is retained as the reference
  * image so the client can show the source without losing its native detail.
+ *
+ * The upload is cleaned before tracing with the same passes the line-art
+ * converter uses: transparency is flattened onto white (a transparent PNG
+ * otherwise reads as black), a predominantly dark image is inverted, the
+ * detected background colour is pushed to white (cream paper, a photographed
+ * page, a tinted background), and the result is binarised to pure ink.
  */
 export async function traceColoringPageIntoPieces(
   imageBuffer: Buffer,
 ): Promise<ColoringPageTracingResult> {
-  const { data } = await sharp(imageBuffer)
-    .resize(WORK_SIZE, WORK_SIZE, { fit: "cover", position: "centre" })
-    .grayscale()
+  const { data, info } = await sharp(imageBuffer)
+    .resize(WORK_SIZE, WORK_SIZE, {
+      fit: "contain",
+      background: { r: 255, g: 255, b: 255, alpha: 1 },
+    })
+    .flatten({ background: { r: 255, g: 255, b: 255 } })
+    .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
-  const gray = new Uint8Array(data);
-  const n = WORK_SIZE * WORK_SIZE;
+
+  const width = info.width;
+  const height = info.height;
+  const n = width * height;
+  const pixels = new Uint8ClampedArray(data);
+
+  // Clean the upload in place: invert a dark background, replace the page
+  // background with pure white, then binarise so anti-aliasing does not leave
+  // grey haloes that close off enclosed regions.
+  invertIfDark(pixels, width, height);
+  replaceBackgroundWithWhite(pixels, width, height, detectBackgroundColor(pixels, width, height));
+  binarizeImage(pixels, width, height);
+
+  // Read luminance with the real channel stride. A grayscale read of an image
+  // that still carries alpha interleaves grey and alpha bytes, which turned
+  // every second line of the page into ink. The helpers above work on 4-channel
+  // RGBA (ensureAlpha guarantees it); stride is taken from info either way.
+  const stride = info.channels;
+  const gray = new Uint8Array(n);
+  for (let i = 0; i < n; i++) gray[i] = pixels[i * stride];
+
   const ink = new Uint8Array(n);
   for (let i = 0; i < n; i++) ink[i] = gray[i] < INK_THRESHOLD ? 1 : 0;
 

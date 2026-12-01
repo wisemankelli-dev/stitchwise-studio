@@ -125,7 +125,7 @@ function sobelEdgeDetection(
  * Sobel expects the opposite: light background with dark outlines.
  * If >50% of pixels have luminance < 128, flip R, G, B to (255 - value).
  */
-function invertIfDark(
+export function invertIfDark(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
@@ -154,7 +154,7 @@ function invertIfDark(
  * This gives Sobel clean edges to detect — no anti-aliasing noise.
  * Color fills are added later by the user, not by the AI.
  */
-function binarizeImage(
+export function binarizeImage(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
@@ -201,7 +201,7 @@ function thresholdEdges(
  * Sample border pixels (all 4 edges) to find the dominant background color.
  * Returns { r, g, b } of the most common color found along the edges.
  */
-function detectBackgroundColor(
+export function detectBackgroundColor(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
@@ -264,7 +264,7 @@ function addBorderSample(
  * Replace pixels close to the detected background color with pure white.
  * Threshold of 80 in RGB distance catches anti-aliased edges.
  */
-function replaceBackgroundWithWhite(
+export function replaceBackgroundWithWhite(
   pixels: Uint8ClampedArray,
   width: number,
   height: number,
