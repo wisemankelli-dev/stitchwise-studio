@@ -1670,7 +1670,11 @@ class ApiClient {
           signal: controller.signal,
         });
         if (!response.ok) this.throwApiError('Image-to-collage generation failed', response);
-        return await response.json();
+        // The backend wraps its payload in { success, data: {...} }. Returning the
+        // raw body here handed the page a result with `layers` undefined, and the
+        // first `.length` read on it blanked the whole Collage Studio (P0 12-01).
+        // Unwrap exactly like the text-to-collage path does.
+        return this.normalizeCollageResult(await response.json(), 'Uploaded image');
       } catch (err) {
         clearTimeout(timeout);
         throw err instanceof Error ? err : new Error('Request failed');

@@ -36,6 +36,29 @@ const DEFAULT_LAYERS: FabricLayer[] = [
 const CANVAS_WIDTH = 500;
 const CANVAS_HEIGHT = 500;
 
+/**
+ * Coerce a generation response into a shape the page can always render.
+ *
+ * A convert can legitimately come back with no cut pieces at all (a colouring
+ * page the tracer could not split), and a wrapped or partial response leaves
+ * `layers` undefined. Reading `.length` on that undefined array is what blanked
+ * the whole Collage Studio on the live site (P0 12-01), so every array is
+ * normalised once, at the door, and no render path can crash on it.
+ */
+export const coerceCollageResult = (
+  result: AICollageResponse | null | undefined,
+): AICollageResponse | null => {
+  if (!result || typeof result !== 'object') return null;
+  const layers = Array.isArray(result.layers) ? result.layers : [];
+  const pieces = Array.isArray(result.pieces) ? result.pieces : undefined;
+  return {
+    ...result,
+    layers,
+    pieces,
+    totalLayers: typeof result.totalLayers === 'number' ? result.totalLayers : layers.length,
+  };
+};
+
 const TOOLS: { id: CollageTool; icon: React.ReactNode; label: string }[] = [
   { id: 'select', icon: <MousePointer2 className="h-3.5 w-3.5" />, label: 'Select' },
   { id: 'mirror', icon: <FlipHorizontal className="h-3.5 w-3.5" />, label: 'Mirror' },
@@ -166,20 +189,25 @@ export const CollageStudio: React.FC = () => {
   };
 
   const applyAiResult = () => {
-    if (!aiResult?.layers) return;
+    const result = coerceCollageResult(aiResult);
+    if (!result) return;
 
     // Scrapbook piece flow: if the backend emitted cutout pieces, adopt them instead of layers.
-    if (aiResult.pieces && aiResult.pieces.length > 0) {
-      adoptPiecesFromResult(aiResult);
+    if (result.pieces && result.pieces.length > 0) {
+      adoptPiecesFromResult(result);
       return;
     }
 
+    // Nothing came back (e.g. a page with no traceable shapes): leave the canvas alone
+    // rather than replacing it with an empty result.
+    if (result.layers.length === 0) return;
+
     if (replaceMode === 'replace') {
-      setLayers(aiResult.layers);
-      setSelectedLayerId(aiResult.layers[aiResult.layers.length - 1]?.id || 'bg');
+      setLayers(result.layers);
+      setSelectedLayerId(result.layers[result.layers.length - 1]?.id || 'bg');
     } else {
       const maxZ = layers.reduce((max, l) => Math.max(max, l.zIndex), 0);
-      const newLayers = aiResult.layers.filter(l => l.id !== 'bg').map(l => ({
+      const newLayers = result.layers.filter(l => l.id !== 'bg').map(l => ({
         ...l,
         id: `ai-${Date.now()}-${l.id}`,
         zIndex: maxZ + l.zIndex + 1,
@@ -878,8 +906,9 @@ export const CollageStudio: React.FC = () => {
       clearInterval(interval);
       setGeneratorProgress(100);
       setProgressPhase('Collage complete!');
-      setAiResult(result);
-      adoptPiecesFromResult(result);
+      const safeResult = coerceCollageResult(result);
+      setAiResult(safeResult);
+      adoptPiecesFromResult(safeResult);
     } catch (err: any) {
       clearInterval(interval);
       const base = describeAiGenerationError(err, 'AI collage generation failed. Please try again.');
@@ -924,8 +953,9 @@ export const CollageStudio: React.FC = () => {
       clearInterval(interval);
       setGeneratorProgress(100);
       setProgressPhase('Collage complete!');
-      setAiResult(result);
-      adoptPiecesFromResult(result);
+      const safeResult = coerceCollageResult(result);
+      setAiResult(safeResult);
+      adoptPiecesFromResult(safeResult);
     } catch (err: any) {
       clearInterval(interval);
       const base = describeAiGenerationError(err, 'Image collage generation failed. Please try again.');
@@ -956,6 +986,12 @@ export const CollageStudio: React.FC = () => {
   };
   const handleRemoveFile = () => { setUploadedFile(null); setAiResult(null); };
 
+  // Read the result's arrays through these, never straight off `aiResult`: a
+  // response with no pieces has no layers panel to draw, and it must not throw.
+  const resultLayers = aiResult?.layers ?? [];
+  const resultPieceCount = aiResult?.pieces?.length ?? 0;
+  const hasResultContent = resultPieceCount > 0 || resultLayers.some(l => l.id !== 'bg');
+
   return (
     <div className="min-h-screen bg-floral-soft">
       <style>{`
@@ -979,7 +1015,7 @@ export const CollageStudio: React.FC = () => {
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {aiResult && !isGenerating && (
+              {aiResult && !isGenerating && hasResultContent && (
                 <>
                   {!(aiResult.pieces && aiResult.pieces.length > 0) && (
                     <div className="flex bg-blush-50 p-0.5 rounded-lg border border-blush-100 mr-1">
@@ -1598,13 +1634,17 @@ export const CollageStudio: React.FC = () => {
                     </p>
                   </div>
                 ) : (
-                <div className="mt-3 p-3 bg-emerald-50 rounded-xl border border-emerald-100 flex items-start gap-3">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                  <p className="text-[11px] text-emerald-800">
-                    <strong>Success!</strong>{' '}
-                    {aiResult.pieces && aiResult.pieces.length > 0
-                      ? `${aiResult.pieces.length} cut pieces assembled into your collage. Drag any piece to fine-tune, or use the tray below.`
-                      : `${aiResult.totalLayers} layers generated. Click "Apply to Canvas" above to use them.`}
+                <div className={`mt-3 p-3 rounded-xl border flex items-start gap-3 ${hasResultContent ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-200'}`}>
+                  {hasResultContent
+                    ? <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                    : <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />}
+                  <p className={`text-[11px] ${hasResultContent ? 'text-emerald-800' : 'text-amber-800'}`}>
+                    <strong>{hasResultContent ? 'Success!' : 'No cut pieces found.'}</strong>{' '}
+                    {hasResultContent
+                      ? (resultPieceCount > 0
+                        ? `${resultPieceCount} cut pieces assembled into your collage. Drag any piece to fine-tune, or use the tray below.`
+                        : `${resultLayers.length} layers generated. Click "Apply to Canvas" above to use them.`)
+                      : 'Nothing on this page could be traced into cuttable shapes, so your canvas is unchanged. A page with clear dark outlines on a plain background works best — or draw the pieces yourself in the Designer.'}
                   </p>
                 </div>
                 )
@@ -1632,11 +1672,11 @@ export const CollageStudio: React.FC = () => {
                 </div>
               )}
 
-              {aiResult && !isGenerating && aiResult.layers.length > 1 && !(aiResult.pieces && aiResult.pieces.length > 0) && (
+              {aiResult && !isGenerating && resultLayers.length > 1 && resultPieceCount === 0 && (
                 <div className="mt-3 pt-3 border-t border-blush-100">
                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Generated Layers</p>
                   <div className="space-y-1 max-h-28 overflow-y-auto">
-                    {aiResult.layers.filter(l => l.id !== 'bg').map((layer) => (
+                    {resultLayers.filter(l => l.id !== 'bg').map((layer) => (
                       <div key={layer.id} className="flex items-center gap-2 text-[10px] text-slate-600">
                         <div className="w-3 h-3 rounded border border-blush-100 shrink-0" style={{ backgroundColor: layer.color }} />
                         <span className="font-medium truncate">{layer.name}</span>
