@@ -60,6 +60,23 @@ async function makeHugeBodyFixture(): Promise<Buffer> {
   return sharp(svg).png().toBuffer();
 }
 
+/**
+ * A phone-style colouring page exported with a transparent background: the ink
+ * is opaque black and everything else is fully transparent. A grayscale read of
+ * this upload interleaves grey and alpha bytes, and the transparent area reads
+ * as black, so it used to trace into thin strips instead of cut pieces.
+ */
+async function makeTransparentBackgroundFixture(): Promise<Buffer> {
+  const svg = Buffer.from(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+      <rect x="60" y="60" width="200" height="220" fill="none" stroke="black" stroke-width="6" />
+      <circle cx="420" cy="300" r="110" fill="none" stroke="black" stroke-width="6" />
+      <circle cx="420" cy="300" r="20" fill="none" stroke="black" stroke-width="6" />
+    </svg>
+  `);
+  return sharp(svg).png().toBuffer();
+}
+
 /** 120 meaningful regions exercise the final cap without tiny-region merging. */
 async function makePieceCapFixture(): Promise<Buffer> {
   const regions: string[] = [];
@@ -157,5 +174,45 @@ describe("coloring-page line tracing", () => {
   it("caps patterns at 100 pieces by merging the smallest neighboring regions", async () => {
     const result = await traceColoringPageIntoPieces(await makePieceCapFixture());
     expect(result.pieces.length).toBeLessThanOrEqual(100);
+  });
+
+  it("traces a transparent-background upload into enclosed pieces, not thin strips", async () => {
+    const result = await traceColoringPageIntoPieces(await makeTransparentBackgroundFixture());
+
+    // Rectangle interior, circle interior, and the small enclosed circle. The
+    // transparent page stays background because it is reachable from the edge.
+    expect(result.pieces).toHaveLength(3);
+
+    // Both bodies keep their real proportions; the interleaved grey/alpha read
+    // used to break the page into full-height slivers instead.
+    const chunky = result.pieces.filter(
+      (piece) => piece.bounds.width > 0.3 && piece.bounds.height > 0.3,
+    );
+    expect(chunky).toHaveLength(2);
+    for (const piece of result.pieces) {
+      expect(piece.bounds.width).toBeLessThan(0.7);
+      expect(piece.bounds.height).toBeLessThan(0.7);
+    }
+
+    // The rectangle sits in the top-left quadrant, the circle on the right.
+    expect(result.pieces.some((piece) => piece.bounds.x < 0.2 && piece.bounds.y < 0.2)).toBe(true);
+    expect(result.pieces.some((piece) => piece.bounds.x > 0.5)).toBe(true);
+  });
+
+  it("keeps art at the edge of a non-square upload instead of cropping it away", async () => {
+    const wide = await sharp(
+      Buffer.from(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300">
+          <rect width="900" height="300" fill="white" />
+          <circle cx="790" cy="150" r="70" fill="white" stroke="black" stroke-width="8" />
+        </svg>
+      `),
+    ).png().toBuffer();
+
+    const result = await traceColoringPageIntoPieces(wide);
+
+    // A centred 512×512 cover crop dropped this circle entirely.
+    expect(result.pieces).toHaveLength(1);
+    expect(result.pieces[0].bounds.x).toBeGreaterThan(0.7);
   });
 });

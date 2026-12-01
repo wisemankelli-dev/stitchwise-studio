@@ -7,12 +7,54 @@
  */
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
-import { TextToCollageSchema, ImageToCollageSchema } from "../../domain/ai/collageAI";
+import { TextToCollageSchema, ImageToCollageSchema, type PatternRegion } from "../../domain/ai/collageAI";
 import { generateCollageImage, imageUrlToCollageLayers, imageBufferToCollageLayers, generateCollageLayoutFromPrompt, attachMockPiecesToCollage } from "../services/openaiCollageService";
 import { generateCollagePatternPdf } from "../services/collagePdfExporter";
+import { closestFabricColorFromHex } from "../../domain/collage/fabricColors";
 import { authenticate } from "../middleware/auth";
 import { checkAILimit, chargeAIUnit, refundAIUnit, isPremiumTier, type AIChargeReceipt } from "../middleware/aiRateLimit";
 import { createAIJob } from "../services/aiJobStore";
+
+/**
+ * Build printable pattern regions from a traced collage's cut pieces.
+ *
+ * Traced pieces carry normalized bounding boxes (0-1 of the art image) and a
+ * dominant colour; the pattern sheet wants numbered boxes in canvas pixels.
+ * Pixel-space boxes (any coordinate above 1) are passed through unchanged so a
+ * colour-segmented collage works the same way.
+ */
+export function regionsFromPieces(
+  pieces: unknown,
+  canvasWidth: number,
+  canvasHeight: number,
+): PatternRegion[] {
+  if (!Array.isArray(pieces)) return [];
+  const regions: PatternRegion[] = [];
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i] as { bounds?: Record<string, unknown>; color?: unknown } | null;
+    const bounds = piece?.bounds;
+    if (!bounds) continue;
+    const x = Number(bounds.x);
+    const y = Number(bounds.y);
+    const width = Number(bounds.width);
+    const height = Number(bounds.height);
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) continue;
+    const normalized = x <= 1 && y <= 1 && width <= 1 && height <= 1;
+    const hex = typeof piece?.color === "string" && /^#[0-9a-f]{6}$/i.test(piece.color)
+      ? piece.color
+      : "#f8f8f8";
+    regions.push({
+      number: regions.length + 1,
+      suggestedColor: closestFabricColorFromHex(hex).name,
+      suggestedHex: hex,
+      x: normalized ? x * canvasWidth : x,
+      y: normalized ? y * canvasHeight : y,
+      width: normalized ? width * canvasWidth : width,
+      height: normalized ? height * canvasHeight : height,
+    });
+  }
+  return regions;
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -190,9 +232,21 @@ export function createAICollageRouter(): Router {
   // POST /api/ai/collage/export-pdf — Export collage pattern as printable PDF
   router.post("/collage/export-pdf", async (req: Request, res: Response) => {
     try {
-      const { name, blockSize, regions, canvasWidth, canvasHeight } = req.body;
+      const { name, blockSize, regions, pieces, canvasWidth, canvasHeight } = req.body;
 
-      if (!regions || !Array.isArray(regions) || regions.length === 0) {
+      const canvasW = canvasWidth || 400;
+      const canvasH = canvasHeight || 400;
+
+      // A traced collage carries its cut pieces and an empty `regions` array —
+      // tracing follows ink boundaries, so there is no colour region list. The
+      // pattern sheet needs numbered areas, so derive them from the piece
+      // bounding boxes instead of refusing the export.
+      const patternRegions: PatternRegion[] =
+        Array.isArray(regions) && regions.length > 0
+          ? regions
+          : regionsFromPieces(pieces, canvasW, canvasH);
+
+      if (patternRegions.length === 0) {
         res.status(400).json({ success: false, error: "No pattern regions provided" });
         return;
       }
@@ -200,9 +254,9 @@ export function createAICollageRouter(): Router {
       const pdfBuffer = await generateCollagePatternPdf({
         name: name || "Collage Pattern",
         blockSize: blockSize || 12,
-        regions,
-        canvasWidth: canvasWidth || 400,
-        canvasHeight: canvasHeight || 400,
+        regions: patternRegions,
+        canvasWidth: canvasW,
+        canvasHeight: canvasH,
       });
 
       const safeName = (name || "collage_pattern").replace(/[^a-zA-Z0-9_-]/g, "_");
