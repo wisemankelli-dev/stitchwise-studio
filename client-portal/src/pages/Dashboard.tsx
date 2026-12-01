@@ -1,7 +1,40 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { LayoutDashboard, Clock, ArrowRight, ShieldCheck, Heart, Sparkles, FolderHeart, CreditCard, Crown, ShoppingBag, Star } from 'lucide-react';
+import { LayoutDashboard, Clock, ArrowRight, ShieldCheck, Heart, Sparkles, FolderHeart, CreditCard, Crown, ShoppingBag, Star, AlertCircle } from 'lucide-react';
 import { Project, MarketplaceListing, CollageProject, QuiltBlockDesign, api } from '../services/api';
+
+/** What the Manage Subscription click resolves to: a Stripe-hosted URL, or honest copy for the customer. */
+export type PortalOutcome = { ok: true; url: string } | { ok: false; message: string };
+
+const PORTAL_GENERIC_ERROR =
+  'We could not open the billing page just now. Nothing has changed on your subscription — please try again in a moment.';
+
+/**
+ * Turns the createPortalSession() result into either a redirect URL or a message
+ * the customer can read. A failure is never swallowed: every non-success path
+ * returns copy, so the button can show it inline instead of doing nothing.
+ */
+export function resolvePortalOutcome(
+  result: { success?: boolean; url?: string; error?: string } | null | undefined
+): PortalOutcome {
+  const url = typeof result?.url === 'string' ? result.url.trim() : '';
+  if (result?.success !== false && url !== '') {
+    return { ok: true, url };
+  }
+
+  const raw = typeof result?.error === 'string' ? result.error.trim() : '';
+  if (/no stripe customer/i.test(raw)) {
+    return {
+      ok: false,
+      message:
+        'This account has no billing profile on file, so there is nothing to manage here yet. Email stitchwiseandco@gmail.com and we will sort your subscription out.',
+    };
+  }
+  if (raw !== '') {
+    return { ok: false, message: `We could not open the billing page: ${raw}. Please try again in a moment.` };
+  }
+  return { ok: false, message: PORTAL_GENERIC_ERROR };
+}
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -12,6 +45,33 @@ export const Dashboard: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [marketplaceListings, setMarketplaceListings] = useState<MarketplaceListing[]>([]);
   const [marketplaceLoading, setMarketplaceLoading] = useState<boolean>(true);
+  const [portalLoading, setPortalLoading] = useState<boolean>(false);
+  const [portalError, setPortalError] = useState<string | null>(null);
+
+  /**
+   * Manage Subscription → the real Stripe billing portal for the signed-in
+   * customer. A failure shows inline; it never silently falls back to /pricing.
+   */
+  const handleManageSubscription = async () => {
+    if (portalLoading) return;
+    setPortalError(null);
+    setPortalLoading(true);
+    try {
+      const result = await api.createPortalSession();
+      const outcome = resolvePortalOutcome(result);
+      if (outcome.ok) {
+        // Keep the button in its busy state while the browser leaves for Stripe.
+        window.location.href = outcome.url;
+        return;
+      }
+      setPortalError(outcome.message);
+      setPortalLoading(false);
+    } catch (err: any) {
+      const outcome = resolvePortalOutcome({ success: false, error: err?.message });
+      setPortalError(outcome.ok ? PORTAL_GENERIC_ERROR : outcome.message);
+      setPortalLoading(false);
+    }
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -378,10 +438,13 @@ export const Dashboard: React.FC = () => {
                     </div>
                   </div>
                   <button
-                    onClick={() => navigate('/pricing')}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-blush-700 bg-blush-50 hover:bg-blush-100 border border-blush-200 transition-all active:scale-95"
+                    type="button"
+                    onClick={handleManageSubscription}
+                    disabled={portalLoading}
+                    aria-busy={portalLoading}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-blush-700 bg-blush-50 hover:bg-blush-100 border border-blush-200 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Manage Subscription
+                    {portalLoading ? 'Opening billing…' : 'Manage Subscription'}
                   </button>
                 </div>
               ) : (
@@ -397,11 +460,24 @@ export const Dashboard: React.FC = () => {
                     ✓ **Design Studio active**: Full commercial use licenses, 30 pattern generations per day (200/month), the premium art model option, and unlimited personal workspace are unlocked.
                   </p>
                   <button
-                    onClick={() => navigate('/pricing')}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-blush-700 bg-blush-50 hover:bg-blush-100 border border-blush-200 transition-all active:scale-95"
+                    type="button"
+                    onClick={handleManageSubscription}
+                    disabled={portalLoading}
+                    aria-busy={portalLoading}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold text-blush-700 bg-blush-50 hover:bg-blush-100 border border-blush-200 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Manage Subscription
+                    {portalLoading ? 'Opening billing…' : 'Manage Subscription'}
                   </button>
+                </div>
+              )}
+
+              {portalError && (
+                <div
+                  role="alert"
+                  className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] font-semibold leading-relaxed text-rose-800"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
+                  <span>{portalError}</span>
                 </div>
               )}
             </div>
