@@ -544,7 +544,7 @@ const UploadModal: React.FC<{
   const [projectType, setProjectType] = useState<'embroidery' | 'collage' | 'quilt-block'>('embroidery');
   const [stitchCount, setStitchCount] = useState('');
   const [fabricType, setFabricType] = useState('');
-  const [patternSource, setPatternSource] = useState('AI Generated');
+  const [patternSource, setPatternSource] = useState('Generated');
   const [timeSpent, setTimeSpent] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});

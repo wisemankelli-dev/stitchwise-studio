@@ -882,7 +882,7 @@ export const CollageStudio: React.FC = () => {
       adoptPiecesFromResult(result);
     } catch (err: any) {
       clearInterval(interval);
-      const base = describeAiGenerationError(err, 'AI collage generation failed. Please try again.');
+      const base = describeAiGenerationError(err, 'Collage generation failed. Please try again.');
       if (allowanceWasRefunded(err)) {
         // This studio never read the allowance, so a refunded unit used to be
         // invisible until a reload: re-read it and say the unit came back.
@@ -1462,7 +1462,7 @@ export const CollageStudio: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-bold text-slate-700 text-sm flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-blush-500" />
-                  AI Collage Generator
+                  Collage Generator
                 </h3>
               </div>
 
@@ -1483,7 +1483,7 @@ export const CollageStudio: React.FC = () => {
 
               {activeTab === 'prompt' ? (
                 <div>
-                  <p className="text-[11px] text-slate-500 mb-3">Describe your coloring page and AI will trace it into cut pieces for your quilt.</p>
+                  <p className="text-[11px] text-slate-500 mb-3">Describe your coloring page and the studio will trace it into cut pieces for your quilt.</p>
                   <form onSubmit={triggerTextGeneration} className="space-y-3">
                     <textarea rows={3} disabled={isGenerating} value={promptInput}
                       onChange={(e) => setPromptInput(e.target.value)}
@@ -1536,7 +1536,7 @@ export const CollageStudio: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <p className="text-[11px] text-slate-500">Upload an image and AI will trace it into cuttable pieces for your collage.</p>
+                  <p className="text-[11px] text-slate-500">Upload an image and the studio will trace it into cuttable pieces for your collage.</p>
                   {!uploadedFile ? (
                     <div onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
                       className={`border-2 border-dashed rounded-xl p-5 text-center transition-all ${
@@ -1592,7 +1592,7 @@ export const CollageStudio: React.FC = () => {
                   <div className="mt-3 p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
                     <p className="text-[11px] text-amber-800">
-                      <strong>AI service hiccup — placeholder shown.</strong>{' '}
+                      <strong>Generation hiccup — placeholder shown.</strong>{' '}
                       The image service didn't return artwork this time, so the pieces below are a
                       temporary placeholder, not your real design. Please try generating again.
                     </p>
