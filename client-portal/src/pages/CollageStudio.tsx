@@ -59,6 +59,37 @@ export const coerceCollageResult = (
   };
 };
 
+/**
+ * Tone of the Collage Studio flash message, and the classes that carry it.
+ * A failure must never look like a success: the old check only reddened a message
+ * starting with "Save failed", so "PDF export failed" showed in the green success
+ * colour. Anything that reads as a failure is red, a partial result (pieces that
+ * could not be drawn) is amber, everything else is the green success tone.
+ */
+export const collageFlashTone = (message: string | null | undefined): 'error' | 'warn' | 'success' => {
+  if (!message) return 'success';
+  if (/fail|error|unable|cannot|can't|couldn't|could not/i.test(message)) return 'error';
+  if (/missing|skipped|no outline|left out|not drawn/i.test(message)) return 'warn';
+  return 'success';
+};
+
+export const collageFlashClass: Record<'error' | 'warn' | 'success', string> = {
+  error: 'bg-red-50 text-red-600',
+  warn: 'bg-amber-50 text-amber-700',
+  success: 'bg-green-50 text-green-600',
+};
+
+/** Piece numbers (1-based, matching the printed overview) whose outline has fewer
+ *  than 3 points — jsPDF cannot draw a polygon from those, so they would silently
+ *  vanish from the overview and the cutting guide. The customer is told instead. */
+export const piecesMissingOutline = (
+  pieces: { piece: { outline?: [number, number][] } }[],
+): number[] =>
+  pieces.reduce<number[]>((missing, p, i) => {
+    if ((p.piece.outline || []).length < 3) missing.push(i + 1);
+    return missing;
+  }, []);
+
 const TOOLS: { id: CollageTool; icon: React.ReactNode; label: string }[] = [
   { id: 'select', icon: <MousePointer2 className="h-3.5 w-3.5" />, label: 'Select' },
   { id: 'mirror', icon: <FlipHorizontal className="h-3.5 w-3.5" />, label: 'Mirror' },
@@ -133,6 +164,10 @@ export const CollageStudio: React.FC = () => {
   const [savedProjects, setSavedProjects] = useState<CollageProject[]>([]);
   const [showLoadDropdown, setShowLoadDropdown] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  // jsPDF builds the whole pattern in one synchronous pass — seconds of silence on a
+  // phone. The button says "Building PDF…" and cannot be tapped a second time.
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfBusyRef = useRef(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const pieceSpaceRef = useRef<HTMLDivElement>(null);
 
@@ -388,8 +423,15 @@ export const CollageStudio: React.FC = () => {
 
   /** PDF export: outline pattern with numbered cutout pieces + color guide + reference art. */
   const handleExportPdf = async () => {
+    if (pdfBusyRef.current) return;                      // one build at a time
+    pdfBusyRef.current = true;
+    setPdfBusy(true);
+    setSaveMessage(null);
     try {
       const { jsPDF } = await import('jspdf');
+      // Yield once so the button can paint its busy state before the synchronous
+      // PDF build takes the main thread.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
       const title = (collageName.trim() || 'collage').replace(/\s+/g, '-');
       // Export the ASSEMBLED pattern (the actual design), NOT the current workspace view:
@@ -421,6 +463,10 @@ export const CollageStudio: React.FC = () => {
         zIndex: p.zIndex,
       }));
       const hasPieces = pieces.length > 0;
+      // A piece with fewer than 3 outline points cannot be drawn by jsPDF, so it used
+      // to vanish from the overview and the cutting guide without a word. Collect
+      // those piece numbers now and warn the customer — on screen and on page 1.
+      const missingOutline = piecesMissingOutline(pieces);
 
       // ── Full-scale pattern pages: complete assembled pattern at REAL size ──
       // Canvas is 500px square → blockSize inches. 1 canvas px = blockSize*25.4/500 mm.
@@ -514,6 +560,15 @@ export const CollageStudio: React.FC = () => {
         const overviewProj = (mx: number, my: number): [number, number] =>
           [ovLeft + (mx - exX0) * ovScale, ovTop + (my - exY0) * ovScale] as [number, number];
         pieces.forEach((p, idx) => drawPiecePage(p, idx, overviewProj, 0.4));
+        if (missingOutline.length > 0) {
+          doc.setFontSize(7);
+          doc.setTextColor(190, 40, 60);
+          const note = `Note: ${missingOutline.length === 1 ? 'piece' : 'pieces'} #${missingOutline.join(', #')} `
+            + `${missingOutline.length === 1 ? 'has' : 'have'} no outline to draw, so ${missingOutline.length === 1 ? 'it is' : 'they are'} `
+            + 'missing from this pattern — check the studio before cutting.';
+          const noteY = Math.min(ovTop + boxH + 8, 272);
+          doc.text(doc.splitTextToSize(note, pageW - 40) as string[], pageW / 2, noteY, { align: 'center' });
+        }
       }
 
       // Reference art (if any) — comes after the overview + tile pages
@@ -590,12 +645,23 @@ export const CollageStudio: React.FC = () => {
       }
 
       doc.save(`${title}.pdf`);
-      setSaveMessage('PDF exported!');
-      setTimeout(() => setSaveMessage(null), 2500);
+      if (missingOutline.length > 0) {
+        setSaveMessage(
+          `PDF exported — but ${missingOutline.length === 1 ? 'piece' : 'pieces'} #${missingOutline.join(', #')} `
+          + `had no outline to draw, so ${missingOutline.length === 1 ? 'it is' : 'they are'} missing from the overview and the cutting guide.`,
+        );
+        setTimeout(() => setSaveMessage(null), 7000);
+      } else {
+        setSaveMessage('PDF exported!');
+        setTimeout(() => setSaveMessage(null), 2500);
+      }
     } catch (err) {
       console.error('PDF export failed:', err);
-      setSaveMessage('PDF export failed');
-      setTimeout(() => setSaveMessage(null), 2500);
+      setSaveMessage('PDF export failed — nothing was downloaded. Please try again.');
+      setTimeout(() => setSaveMessage(null), 4000);
+    } finally {
+      pdfBusyRef.current = false;
+      setPdfBusy(false);
     }
   };
 
@@ -1113,15 +1179,24 @@ export const CollageStudio: React.FC = () => {
                     <Download className="h-3.5 w-3.5 mr-1" />
                     PNG
                   </button>
-                  <button onClick={handleExportPdf} className="btn-floral-ghost text-xs py-1.5 px-3 max-sm:min-h-[44px]">
+                  <button
+                    onClick={handleExportPdf}
+                    disabled={pdfBusy}
+                    aria-busy={pdfBusy}
+                    title={pdfBusy ? 'Building your PDF…' : 'Download the PDF pattern'}
+                    className="btn-floral-ghost text-xs py-1.5 px-3 max-sm:min-h-[44px] disabled:opacity-60 disabled:cursor-wait"
+                  >
                     <FileText className="h-3.5 w-3.5 mr-1" />
-                    PDF
+                    {pdfBusy ? 'Building PDF…' : 'PDF'}
                   </button>
                 </div>
               </div>
               {/* Save message flash */}
               {saveMessage && (
-                <p className={`text-[10px] px-2 py-0.5 rounded ${saveMessage.startsWith('Save failed') ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+                <p
+                  role={collageFlashTone(saveMessage) === 'error' ? 'alert' : 'status'}
+                  className={`text-[10px] px-2 py-0.5 rounded ${collageFlashClass[collageFlashTone(saveMessage)]}`}
+                >
                   {saveMessage}
                 </p>
               )}
