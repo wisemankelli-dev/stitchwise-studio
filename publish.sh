@@ -161,14 +161,48 @@ fi
 # Restore the client-portal node_modules symlink removed above (self-heal:
 # a missing link makes the NEXT publish silently build the stale bundle).
 bash "$SITE_DIR/scripts/fix-nm-symlinks.sh" || true
-# Vite base is /app/ — restructure so /app/assets/* resolves from dist/client/
-if [ -f "$SITE_DIR/dist/client/index.html" ] && [ ! -d "$SITE_DIR/dist/client/app" ]; then
-  mkdir -p "$SITE_DIR/dist/client/app"
-  cp "$SITE_DIR/dist/client/index.html" "$SITE_DIR/dist/client/app/" 2>/dev/null || true
-  cp -r "$SITE_DIR/dist/client/assets" "$SITE_DIR/dist/client/app/" 2>/dev/null || true
-  [ -f "$SITE_DIR/dist/client/logo.png" ] && cp "$SITE_DIR/dist/client/logo.png" "$SITE_DIR/dist/client/app/" 2>/dev/null || true
-  [ -f "$SITE_DIR/dist/client/favicon.png" ] && cp "$SITE_DIR/dist/client/favicon.png" "$SITE_DIR/dist/client/app/" 2>/dev/null || true
-  echo "-> SPA restructured for /app/ base"
+# ── 3. SPA layout: / is served from dist/client/index.html, /app/* from
+# dist/client/app/. BOTH must name the SAME bundle hash or the homepage
+# returns 200 while its bundle URL falls back to the 1.6 KB HTML shell — a
+# blank white page. The old `[ ! -d app ]` guard ran the copy ONCE, so a later
+# publish (staged build, new hash) left / pointing at a bundle that was never
+# shipped (gap 97). Always write index.html AND assets to BOTH places.
+CLIENT_DIR="$SITE_DIR/dist/client"
+ROOT_HTML="$CLIENT_DIR/index.html"
+APP_HTML="$CLIENT_DIR/app/index.html"
+if [ -f "$ROOT_HTML" ] || [ -f "$APP_HTML" ]; then
+  mkdir -p "$CLIENT_DIR/app"
+  # The freshest build wins: the staged/built tree may have written either
+  # place (staging writes app/, a local vite build writes the root).
+  if [ -f "$APP_HTML" ] && { [ ! -f "$ROOT_HTML" ] || [ "$APP_HTML" -nt "$ROOT_HTML" ]; }; then
+    SRC_DIR="$CLIENT_DIR/app"
+  else
+    SRC_DIR="$CLIENT_DIR"
+  fi
+  for DEST in "$CLIENT_DIR" "$CLIENT_DIR/app"; do
+    if [ "$DEST" != "$SRC_DIR" ]; then
+      cp -f "$SRC_DIR/index.html" "$DEST/index.html"
+      if [ -d "$SRC_DIR/assets" ]; then
+        rm -rf "$DEST/assets"
+        cp -r "$SRC_DIR/assets" "$DEST/assets"
+      fi
+      for f in logo.png favicon.png; do
+        if [ -f "$SRC_DIR/$f" ]; then cp -f "$SRC_DIR/$f" "$DEST/$f"; fi
+      done
+    fi
+  done
+  # Fail closed if the two halves disagree, or if the bundle the page names is
+  # not actually on disk under /app/assets (the exact blank-homepage failure).
+  if ! cmp -s "$ROOT_HTML" "$APP_HTML"; then
+    echo "error: dist/client/index.html and dist/client/app/index.html disagree; refusing to publish a blank homepage" >&2
+    exit 1
+  fi
+  BUNDLE="$(grep -o 'index-[A-Za-z0-9_-]*\.js' "$APP_HTML" | head -1)"
+  if [ -n "$BUNDLE" ] && [ ! -f "$CLIENT_DIR/app/assets/$BUNDLE" ] && [ ! -f "$CLIENT_DIR/assets/$BUNDLE" ]; then
+    echo "error: index.html names $BUNDLE but it was not shipped — refusing to publish a blank homepage" >&2
+    exit 1
+  fi
+  echo "-> SPA written to dist/client/ and dist/client/app/ (bundle ${BUNDLE:-unknown})"
 fi
 set -e
 
