@@ -4,7 +4,11 @@
 set -euo pipefail
 
 BACKUP_DIR="${DB_BACKUP_DIR:-/home/team/shared/db-backups}"
-RETENTION="${DB_BACKUP_RETENTION:-30}"
+# Retention default lowered 30 -> 2 (12-02): each raw snapshot is ~45 MB and
+# 30 of them filled 1.35 GB of a 4 GB disk. 2 keeps a recent restore point
+# plus yesterday's. Still COMPRESS-ONLY — see db-backup-retention.sh below,
+# which gzips older snapshots and never deletes one.
+RETENTION="${DB_BACKUP_RETENTION:-2}"
 mkdir -p "$BACKUP_DIR"
 
 # ──────────────────────────────────────────────────────────────────────────
@@ -124,10 +128,11 @@ if ! do_backup; then
 fi
 
 # Compress-only retention (disk-guard task 8130adea, 09-21): NEVER delete a
-# backup. db-backup-retention.sh keeps the newest DB_BACKUP_KEEP (default 8)
-# *.db uncompressed and gzips the rest (content preserved, restorable after
-# gunzip). Replaces the old rm-based pruning — backups below the plan's
-# restore floor (≤ 09-15) are kept, just compacted.
+# backup. db-backup-retention.sh keeps the newest DB_BACKUP_KEEP *.db
+# uncompressed and gzips the rest (content preserved, restorable after
+# gunzip). KEEP defaults to RETENTION above (2); db-backup-retention.sh's own
+# standalone default stays 8. Replaces the old rm-based pruning — backups
+# below the plan's restore floor (≤ 09-15) are kept, just compacted.
 _RET_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/db-backup-retention.sh"
 if [ -x "$_RET_SCRIPT" ]; then
   DB_BACKUP_KEEP="${DB_BACKUP_KEEP:-${RETENTION:-8}}" DB_BACKUP_DIR="$BACKUP_DIR" bash "$_RET_SCRIPT"
