@@ -9,15 +9,27 @@
  */
 import sharp from "sharp";
 import type { CollagePiece } from "../../domain/ai/collageAI";
-import {
-  binarizeImage,
-  detectBackgroundColor,
-  invertIfDark,
-  replaceBackgroundWithWhite,
-} from "../../domain/stitch/lineArtConverter";
+import { binarizeImage, invertIfDark } from "../../domain/stitch/lineArtConverter";
 
 const WORK_SIZE = 512;
 const INK_THRESHOLD = 120;
+const WHITE = { r: 255, g: 255, b: 255, alpha: 1 };
+/**
+ * Ink is decided against the *local* page brightness (Sauvola), not a fixed
+ * level. A phone photo of a page is unevenly lit — a shadowed corner can be
+ * darker than a pencil line in the bright half — so any single global
+ * threshold either erases the drawing in the light or floods the shadow.
+ */
+const CONTRAST_WINDOW = 25;
+const CONTRAST_K = 0.2;
+/** A pixel this dark is ink on its own, whatever its surroundings are doing. */
+const ABSOLUTE_INK = 64;
+/** Ink flecks smaller than this are paper texture / JPEG noise, not line art. */
+const NOISE_PIXELS = 24;
+/** Blank margin kept around the drawing when the upload is cropped to content. */
+const CROP_MARGIN = 0.02;
+/** A content box smaller than this is noise, not a drawing worth cropping to. */
+const MIN_CROP_PIXELS = 32;
 /**
  * A 512×512 analysis canvas has 262,144 pixels. Regions below 50 pixels are
  * typically anti-aliasing flecks or tiny decorative dots (under roughly 0.02%
@@ -37,48 +49,36 @@ export interface ColoringPageTracingResult {
 /**
  * Trace enclosed white cells in line art into normalized collage pieces.
  *
- * The analysis canvas is the whole upload, scaled to fit inside 512×512 and
- * padded with white — never cropped. A centred cover crop used to cut the
- * edges off a phone photo, so thin lines and off-centre art were sliced into
- * strips or lost entirely. The original image is retained as the reference
- * image so the client can show the source without losing its native detail.
+ * The upload is cleaned before anything is measured, because a real upload is
+ * a phone photo, not a flat scan:
+ *  - EXIF rotation is applied and transparency is flattened onto white (a
+ *    transparent PNG otherwise reads as solid black);
+ *  - a predominantly dark upload is inverted (`invertIfDark`);
+ *  - ink is separated from paper with a local-contrast threshold, so a shadow,
+ *    a coloured page or a cream background cannot swallow the drawing;
+ *  - ink flecks below `NOISE_PIXELS` are stripped as paper/JPEG noise;
+ *  - the canvas is cropped to the drawing so the pattern fills the canvas
+ *    instead of sitting in a sea of blank page.
  *
- * The upload is cleaned before tracing with the same passes the line-art
- * converter uses: transparency is flattened onto white (a transparent PNG
- * otherwise reads as black), a predominantly dark image is inverted, the
- * detected background colour is pushed to white (cream paper, a photographed
- * page, a tinted background), and the result is binarised to pure ink.
+ * The original image is retained as the reference image, and every piece's
+ * bounds are mapped back to the full upload's coordinate space, so the client
+ * can show the source without losing its native detail.
  */
 export async function traceColoringPageIntoPieces(
   imageBuffer: Buffer,
 ): Promise<ColoringPageTracingResult> {
-  const { data, info } = await sharp(imageBuffer)
-    .resize(WORK_SIZE, WORK_SIZE, {
-      fit: "contain",
-      background: { r: 255, g: 255, b: 255, alpha: 1 },
-    })
-    .flatten({ background: { r: 255, g: 255, b: 255 } })
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
+  const canvas = await cleanUploadForTracing(imageBuffer);
 
-  const width = info.width;
-  const height = info.height;
+  const pixels = canvas.pixels;
+  const width = canvas.width;
+  const height = canvas.height;
   const n = width * height;
-  const pixels = new Uint8ClampedArray(data);
-
-  // Clean the upload in place: invert a dark background, replace the page
-  // background with pure white, then binarise so anti-aliasing does not leave
-  // grey haloes that close off enclosed regions.
-  invertIfDark(pixels, width, height);
-  replaceBackgroundWithWhite(pixels, width, height, detectBackgroundColor(pixels, width, height));
-  binarizeImage(pixels, width, height);
 
   // Read luminance with the real channel stride. A grayscale read of an image
   // that still carries alpha interleaves grey and alpha bytes, which turned
-  // every second line of the page into ink. The helpers above work on 4-channel
-  // RGBA (ensureAlpha guarantees it); stride is taken from info either way.
-  const stride = info.channels;
+  // every second line of the page into ink. The cleaning pass always hands back
+  // 4-channel RGBA (`ensureAlpha`), so the stride is fixed at four.
+  const stride = 4;
   const gray = new Uint8Array(n);
   for (let i = 0; i < n; i++) gray[i] = pixels[i * stride];
 
@@ -176,12 +176,12 @@ export async function traceColoringPageIntoPieces(
       if (col < minCol) minCol = col;
       if (col > maxCol) maxCol = col;
     }
-    const bounds = {
+    const bounds = canvas.toUploadBounds({
       x: minCol / WORK_SIZE,
       y: minRow / WORK_SIZE,
       width: (maxCol - minCol + 1) / WORK_SIZE,
       height: (maxRow - minRow + 1) / WORK_SIZE,
-    };
+    });
     pieces.push({
       id: `piece-${i + 1}`,
       label: `Piece ${i + 1}`,
@@ -195,6 +195,297 @@ export async function traceColoringPageIntoPieces(
   return {
     pieces,
     referenceImage: await makeReferenceImage(imageBuffer),
+  };
+}
+
+/** A cleaned analysis canvas plus the map back to the whole upload. */
+interface CleanedCanvas {
+  pixels: Uint8ClampedArray;
+  width: number;
+  height: number;
+  /** Translate piece bounds from the analysis canvas back to the upload. */
+  toUploadBounds(bounds: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }): { x: number; y: number; width: number; height: number };
+}
+
+/**
+ * Turn any upload into a 512×512 pure black-and-white ink map.
+ *
+ * Order matters. Rotation and alpha flattening come first because everything
+ * downstream assumes an opaque, upright page. Ink is then separated from paper
+ * against the *local* brightness, which survives the shadow and the coloured
+ * paper a phone photo brings. Finally the page is despeckled and cropped to the
+ * drawing, so the pattern fills the canvas instead of sitting in blank margin.
+ */
+async function cleanUploadForTracing(imageBuffer: Buffer): Promise<CleanedCanvas> {
+  const canvas = await renderUploadCanvas(imageBuffer);
+  extractInk(canvas.pixels, canvas.width, canvas.height);
+
+  const content = contentRect(canvas.pixels, canvas.width, canvas.height);
+  if (!content) {
+    return { ...canvas, toUploadBounds: (bounds) => bounds };
+  }
+
+  const cropped = await cropToContent(canvas.pixels, canvas.width, content);
+  binarizeImage(cropped.pixels, WORK_SIZE, WORK_SIZE);
+  removeInkSpecks(cropped.pixels, WORK_SIZE, WORK_SIZE, NOISE_PIXELS);
+
+  const { left, top, scale, padX, padY } = cropped;
+  return {
+    pixels: cropped.pixels,
+    width: WORK_SIZE,
+    height: WORK_SIZE,
+    toUploadBounds: (bounds) => {
+      const clamp = (value: number) => Math.max(0, Math.min(1, value));
+      const x = clamp((left + (bounds.x * WORK_SIZE - padX) / scale) / WORK_SIZE);
+      const y = clamp((top + (bounds.y * WORK_SIZE - padY) / scale) / WORK_SIZE);
+      return {
+        x,
+        y,
+        width: clamp(Math.min(bounds.width / scale, 1 - x)),
+        height: clamp(Math.min(bounds.height / scale, 1 - y)),
+      };
+    },
+  };
+}
+
+/** Decode the upload upright, opaque, scaled to fit inside the work canvas. */
+async function renderUploadCanvas(
+  imageBuffer: Buffer,
+): Promise<{ pixels: Uint8ClampedArray; width: number; height: number }> {
+  const { data, info } = await sharp(imageBuffer)
+    // A phone photo carries its rotation in EXIF; without this a portrait page
+    // is analysed on its side.
+    .rotate()
+    .resize(WORK_SIZE, WORK_SIZE, { fit: "contain", background: WHITE })
+    .flatten({ background: { r: 255, g: 255, b: 255 } })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return {
+    pixels: new Uint8ClampedArray(data),
+    width: info.width,
+    height: info.height,
+  };
+}
+
+/** Clean the canvas in place down to pure ink on white. */
+function extractInk(pixels: Uint8ClampedArray, width: number, height: number): void {
+  invertIfDark(pixels, width, height);
+  localContrastThreshold(pixels, width, height, CONTRAST_WINDOW, CONTRAST_K);
+  // Collapse whatever the threshold left into two tones so anti-aliasing
+  // cannot leave grey haloes that close off enclosed regions.
+  binarizeImage(pixels, width, height);
+  removeInkSpecks(pixels, width, height, NOISE_PIXELS);
+}
+
+/**
+ * Sauvola-style local threshold: a pixel is ink when it is darker than its own
+ * neighbourhood allows. Uniform areas — a shadow, a coloured fill, a hand — sit
+ * at their own mean and stay paper; thin darker lines stand out and stay ink.
+ * This is what makes a photographed page traceable when no single global
+ * threshold can separate the drawing from the lighting.
+ */
+function localContrastThreshold(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  window: number,
+  k: number,
+): void {
+  const n = width * height;
+  const luminance = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const offset = i * 4;
+    luminance[i] =
+      0.299 * pixels[offset] + 0.587 * pixels[offset + 1] + 0.114 * pixels[offset + 2];
+  }
+
+  // Summed-area tables give the window mean and variance in constant time, so
+  // a 25×25 window costs no more than a single pixel pass.
+  const stride = width + 1;
+  const sums = new Float64Array(stride * (height + 1));
+  const squares = new Float64Array(stride * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let rowSum = 0;
+    let rowSquare = 0;
+    for (let x = 0; x < width; x++) {
+      const value = luminance[y * width + x];
+      rowSum += value;
+      rowSquare += value * value;
+      sums[(y + 1) * stride + (x + 1)] = sums[y * stride + (x + 1)] + rowSum;
+      squares[(y + 1) * stride + (x + 1)] = squares[y * stride + (x + 1)] + rowSquare;
+    }
+  }
+
+  const radius = Math.floor(window / 2);
+  const dynamicRange = 128;
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(height - 1, y + radius);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width - 1, x + radius);
+      const area = (y1 - y0 + 1) * (x1 - x0 + 1);
+      const sum =
+        sums[(y1 + 1) * stride + (x1 + 1)] -
+        sums[y0 * stride + (x1 + 1)] -
+        sums[(y1 + 1) * stride + x0] +
+        sums[y0 * stride + x0];
+      const squareSum =
+        squares[(y1 + 1) * stride + (x1 + 1)] -
+        squares[y0 * stride + (x1 + 1)] -
+        squares[(y1 + 1) * stride + x0] +
+        squares[y0 * stride + x0];
+      const mean = sum / area;
+      const deviation = Math.sqrt(Math.max(0, squareSum / area - mean * mean));
+      const threshold = mean * (1 + k * (deviation / dynamicRange - 1));
+      // A pixel that is black in its own right is ink whatever the local mean
+      // says. Without this, the inside of a thick stroke sits at its own mean
+      // and turns white, drilling a hole through every heavy outline.
+      const value = luminance[y * width + x] < threshold || luminance[y * width + x] < ABSOLUTE_INK
+        ? 0
+        : 255;
+      const offset = (y * width + x) * 4;
+      pixels[offset] = value;
+      pixels[offset + 1] = value;
+      pixels[offset + 2] = value;
+    }
+  }
+}
+
+/**
+ * Strip ink components too small to be line art: paper texture, sensor grain
+ * and JPEG ringing all survive the threshold as isolated flecks, and each one
+ * would otherwise be traced as an outline.
+ */
+function removeInkSpecks(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  minPixels: number,
+): void {
+  const n = width * height;
+  const visited = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  for (let start = 0; start < n; start++) {
+    if (visited[start] || pixels[start * 4] >= INK_THRESHOLD) continue;
+    const cells: number[] = [];
+    let top = 0;
+    stack[top++] = start;
+    visited[start] = 1;
+    while (top > 0) {
+      const index = stack[--top];
+      cells.push(index);
+      const row = Math.floor(index / width);
+      const col = index % width;
+      const neighbours = [
+        row > 0 ? index - width : -1,
+        row + 1 < height ? index + width : -1,
+        col > 0 ? index - 1 : -1,
+        col + 1 < width ? index + 1 : -1,
+      ];
+      for (const neighbour of neighbours) {
+        if (neighbour < 0 || visited[neighbour] || pixels[neighbour * 4] >= INK_THRESHOLD) continue;
+        visited[neighbour] = 1;
+        stack[top++] = neighbour;
+      }
+    }
+    if (cells.length >= minPixels) continue;
+    for (const index of cells) {
+      pixels[index * 4] = 255;
+      pixels[index * 4 + 1] = 255;
+      pixels[index * 4 + 2] = 255;
+    }
+  }
+}
+
+/**
+ * Bounding box of the drawing, with a small margin. Null when the page is
+ * blank (nothing to crop to) or when the drawing already fills the canvas.
+ */
+function contentRect(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): { left: number; top: number; width: number; height: number } | null {
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (pixels[(y * width + x) * 4] >= INK_THRESHOLD) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return null;
+
+  const marginX = Math.round((maxX - minX + 1) * CROP_MARGIN);
+  const marginY = Math.round((maxY - minY + 1) * CROP_MARGIN);
+  const left = Math.max(0, minX - marginX);
+  const top = Math.max(0, minY - marginY);
+  const right = Math.min(width - 1, maxX + marginX);
+  const bottom = Math.min(height - 1, maxY + marginY);
+  const cropWidth = right - left + 1;
+  const cropHeight = bottom - top + 1;
+
+  // A drawing that already spans the canvas gains nothing from a crop, and a
+  // handful of pixels is noise rather than content.
+  if (cropWidth > width * 0.98 && cropHeight > height * 0.98) return null;
+  if (cropWidth < MIN_CROP_PIXELS || cropHeight < MIN_CROP_PIXELS) return null;
+  return { left, top, width: cropWidth, height: cropHeight };
+}
+
+/** Cut the drawing out of the canvas and scale it up to fill the work canvas. */
+async function cropToContent(
+  pixels: Uint8ClampedArray,
+  canvasWidth: number,
+  content: { left: number; top: number; width: number; height: number },
+): Promise<{
+  pixels: Uint8ClampedArray;
+  left: number;
+  top: number;
+  scale: number;
+  padX: number;
+  padY: number;
+}> {
+  const { left, top, width, height } = content;
+  const crop = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const source = ((top + y) * canvasWidth + (left + x)) * 4;
+      const target = (y * width + x) * 4;
+      crop[target] = pixels[source];
+      crop[target + 1] = pixels[source + 1];
+      crop[target + 2] = pixels[source + 2];
+      crop[target + 3] = 255;
+    }
+  }
+  const { data } = await sharp(crop, { raw: { width, height, channels: 4 } })
+    .resize(WORK_SIZE, WORK_SIZE, {
+      fit: "contain",
+      kernel: sharp.kernel.nearest,
+      background: WHITE,
+    })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const scale = Math.min(WORK_SIZE / width, WORK_SIZE / height);
+  return {
+    pixels: new Uint8ClampedArray(data),
+    left,
+    top,
+    scale,
+    padX: (WORK_SIZE - width * scale) / 2,
+    padY: (WORK_SIZE - height * scale) / 2,
   };
 }
 
