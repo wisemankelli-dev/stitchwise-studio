@@ -98,6 +98,9 @@ async function makePieceCapFixture(): Promise<Buffer> {
 }
 
 describe("coloring-page line tracing", () => {
+  // The first trace in a worker pays for sharp/libvips start-up as well as the
+  // work itself, which has always put this case near the 5 s default on a
+  // loaded machine. Give it room rather than let a warm-up look like a failure.
   it("returns enclosed pieces, including an interior feature, without the border background", async () => {
     const result = await traceColoringPageIntoPieces(await makeLineArt());
 
@@ -126,7 +129,7 @@ describe("coloring-page line tracing", () => {
       }
       expect(opaque).toBeGreaterThanOrEqual(3);
     }
-  });
+  }, 30000);
 
   it("returns no pieces for a plain white page", async () => {
     const white = await sharp({
