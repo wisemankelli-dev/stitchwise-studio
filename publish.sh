@@ -27,7 +27,8 @@ fi
 # ── DISK GUARD (task 8130adea, 09-21): fail closed when /home is nearly
 # full, restore node_modules symlinks (a /tmp wipe turns the next install
 # into a REAL node_modules dir on /home — the #1 disk killer), and compact
-# old DB backups (compress-only; newest DB_BACKUP_KEEP stay uncompressed). ──
+# old DB backups (compress + prune: newest 8 *.db.gz plus one per earlier
+# month, newest 2 quarantine dirs; newest DB_BACKUP_KEEP stay uncompressed). ──
 bash "$SITE_DIR/scripts/diskguard.sh"
 # Safety gate: snapshot the RUNNING live DB before touching publish output.
 # LIVE_DB_BACKUP_URL must point at /api/admin/db-backup on the live app.

@@ -4,7 +4,8 @@
 # Makes /home never fill again WITHOUT manual maintenance:
 #   1. health gate   — fail closed if /home free < DISK_MIN_FREE_MB (400)
 #   2. symlink fix   — fix-nm-symlinks.sh (site + client-portal node_modules)
-#   3. retention     — db-backup-retention.sh (compress-only, newest 8 kept)
+#   3. retention     — db-backup-retention.sh (newest 8 *.db.gz + one per
+#                      earlier month, newest 2 quarantine dirs; deletes the rest)
 #   4. junk sweep    — junk-sweep.sh (≥3-day-old /tmp clones/caches/uploads)
 #
 # Usage:
@@ -43,7 +44,7 @@ if [ "$do_health" = 1 ]; then
     echo "error: /home free space ${free_mb}MB is below the ${MIN_FREE_MB}MB minimum" >&2
     df -h /home >&2
     echo "refusing to continue (fail-closed). Free space by running:" >&2
-    echo "  bash $SCRIPT_DIR/db-backup-retention.sh   # compacts db-backups (largest item)" >&2
+    echo "  bash $SCRIPT_DIR/db-backup-retention.sh --apply   # prunes db-backups (largest item)" >&2
     echo "  bash $SCRIPT_DIR/junk-sweep.sh            # removes build clones/caches" >&2
     exit 1
   fi
@@ -53,8 +54,8 @@ fi
 # ── 2. NODE_MODULES SYMLINK FIX ──
 [ "$do_nm" = 1 ] && bash "$SCRIPT_DIR/fix-nm-symlinks.sh"
 
-# ── 3. DB BACKUP RETENTION (compress-only) ──
-[ "$do_ret" = 1 ] && bash "$SCRIPT_DIR/db-backup-retention.sh"
+# ── 3. DB BACKUP RETENTION (compress + prune; --apply deletes) ──
+[ "$do_ret" = 1 ] && bash "$SCRIPT_DIR/db-backup-retention.sh" --apply
 
 # ── 4. JUNK SWEEP (opt-in; always safe: ≥3-day-old re-creatable junk only) ──
 [ "$do_sweep" = 1 ] && bash "$SCRIPT_DIR/junk-sweep.sh"
