@@ -34,7 +34,7 @@ import { resolveEffectiveShape } from "../../domain/ai/shapeInference";
 import { edgeHaloFill } from "../../domain/stitch/edgeHaloFill";
 import { enforceCharmFacePostClip } from "../../domain/stitch/charmFacePostClip";
 import { applyFaceFeatureGuard, countDarkCells, isAnimalFacePrompt } from "../../domain/stitch/faceFeatureGuard";
-import { tryDirectDraw, DIRECT_DRAW_PALETTE } from "../../domain/stitch/directDraw";
+import { tryDirectDraw, DIRECT_DRAW_PALETTE, detectCollapsedGrid, type CollapseReport } from "../../domain/stitch/directDraw";
 import { figureSignalWarning, isScatterPatternPrompt, extractScatterMotif, singularizeMotif } from "../../domain/stitch/figureSignalGuard";
 import { paletteViolationWarning } from "../../domain/stitch/paletteViolationGuard";
 import { naturalColorDirective, stockingBodyDirective, otherNounColorPairs, COLOR_HUE_HINT } from "../../domain/stitch/naturalColorDirective";
@@ -872,6 +872,10 @@ export async function convertStitchPatternImage(
     dmcColors: Awaited<ReturnType<typeof recountDmcFromGrid>>;
   };
   qualityWarning: string | null;
+  // A result that collapsed to a filled mass. The caller must report it as a
+  // FAILURE (owner 12-08: "just a blob on the screen again") — never hand it
+  // back looking like a success.
+  collapsed?: CollapseReport;
   // b134/203 sync wire marker: the direct-draw branch (898) sets
   // __directDraw: true so sync consumers can detect dd grids without
   // re-guessing; absent for the photo→quantize→mask chain.
@@ -958,7 +962,27 @@ export async function convertStitchPatternImage(
     canvasWidth: genW,
     canvasHeight: genH,
   });
-  return { grid, guarded: { grid: faced, dmcColors: recalcDmc }, qualityWarning };
+  // Deterministic collapse check on the FINAL grid. The direct-draw branch
+  // above returns before this: those grids are geometric and cannot blob.
+  const collapsed = detectCollapsedGrid(faced);
+  return {
+    grid,
+    guarded: { grid: faced, dmcColors: recalcDmc },
+    qualityWarning,
+    ...(collapsed ? { collapsed } : {}),
+  };
+}
+
+/**
+ * The sentence a customer reads when a generation collapsed to a filled mass.
+ * Plain language, no model names (owner 11-25: no "AI" in customer copy), and
+ * it says the unit came back — the job/store refunds it.
+ */
+export function collapsedResultMessage(report: CollapseReport): string {
+  const why = report.identicalRows
+    ? "came out as a plain block with no pattern in it"
+    : `came out as a filled block (${Math.round(report.fill * 100)}% of its area in ${report.colors} colour${report.colors === 1 ? "" : "s"}) instead of a recognisable design`;
+  return `That design ${why}, so it was not saved. Your generation unit has been returned — please try again, or describe it in a few more words.`;
 }
 
 /**
@@ -1061,6 +1085,20 @@ async function handleRegeneratePattern(ctx: RegeneratePatternContext): Promise<v
     // NO missing-named-color re-roll on purpose: a re-roll would mint a NEW
     // AI subject — the exact failure the owner hit. The conversion warning
     // (if any) is passed through so the client can still surface it.
+    if (conversion.collapsed) {
+      // The conversion collapsed to a filled mass — say so and give the unit
+      // back rather than returning a blob as a success.
+      if (charge) refundAIUnit(charge.userId, charge.date, charge.jobId);
+      charge = undefined;
+      console.error(JSON.stringify({
+        event: "regenerate_collapsed",
+        patternId,
+        fill: conversion.collapsed.fill,
+        colors: conversion.collapsed.colors,
+      }));
+      res.status(422).json({ success: false, error: collapsedResultMessage(conversion.collapsed) });
+      return;
+    }
     res.status(200).json(
       buildPatternResponse(
         { ...conversion.grid, grid: conversion.guarded.grid, dmcColors: conversion.guarded.dmcColors },
@@ -1439,6 +1477,22 @@ export function createAIEmbroideryRouter(prisma?: PrismaClient): Router {
                 conversion = { ...retried, promptUsed: hardenedPrompt };
               }
             }
+          }
+          // Collapsed to a filled mass (owner 12-08 — "just a blob on the screen
+          // again"): this is a FAILURE, not a pattern. Throwing makes the job
+          // store give the allowance unit back before it reports the error, so
+          // the customer sees the reason and a retry — never a silent blob.
+          const collapsed = detectCollapsedGrid(conversion.guarded.grid);
+          if (collapsed) {
+            console.error(JSON.stringify({
+              event: "ai_result_collapsed",
+              shape: effectiveShape,
+              prompt,
+              fill: +collapsed.fill.toFixed(3),
+              colors: collapsed.colors,
+              identicalRows: collapsed.identicalRows,
+            }));
+            throw new Error(collapsedResultMessage(collapsed));
           }
           return buildPatternResponse(
             { ...conversion.grid, grid: conversion.guarded.grid, dmcColors: conversion.guarded.dmcColors },
