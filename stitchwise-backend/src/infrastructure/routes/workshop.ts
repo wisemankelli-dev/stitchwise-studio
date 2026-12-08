@@ -6,6 +6,12 @@ import {
 import type { WorkshopRepo } from "../db/workshopRepo";
 import { authenticate } from "../middleware/auth";
 
+/** The caller's user id from the verified token, or null when it carries none. */
+function callerId(req: Request): string | null {
+  const claims = (req as any).user as { userId?: string } | undefined;
+  return claims?.userId ?? null;
+}
+
 /**
  * Creates a router for solo designer project and user endpoints.
  *
@@ -84,11 +90,18 @@ export function createWorkshopRouter(repo: WorkshopRepo): Router {
 
   /**
    * GET /api/projects - List projects for the current user.
+   *
+   * The list is the caller's own rows and nothing else. There is no demo
+   * fallback: a token without a user id is a 401, never a view of somebody
+   * else's patterns.
    */
   router.get("/projects", authenticate, async (req: Request, res: Response) => {
     try {
-      const user = (req as any).user;
-      const userId = user?.userId || "demo";
+      const userId = callerId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Unknown user for this token" });
+        return;
+      }
       const projects = await repo.listProjectsByUser(userId);
       res.json(projects);
     } catch (err) {
@@ -108,11 +121,16 @@ export function createWorkshopRouter(repo: WorkshopRepo): Router {
         return;
       }
 
-      const user = (req as any).user;
+      const userId = callerId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Unknown user for this token" });
+        return;
+      }
+
       const project = await repo.createProject({
         name: parsed.data.name,
         data: parsed.data.data ?? "{}",
-        userId: user.userId,
+        userId,
       });
       res.status(201).json(project);
     } catch (err) {
@@ -124,11 +142,21 @@ export function createWorkshopRouter(repo: WorkshopRepo): Router {
   /**
    * GET /api/projects/:id - Get a single project by ID.
    * Supports ?since=ISO_TIMESTAMP for polling — returns 304 if not modified.
+   *
+   * A pattern belongs to the account that made it. Somebody else's id is a
+   * 404, exactly like an id that does not exist — never a 403, which would
+   * confirm the id is real.
    */
   router.get("/projects/:id", authenticate, async (req: Request, res: Response) => {
     try {
+      const userId = callerId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Unknown user for this token" });
+        return;
+      }
+
       const project = await repo.getProject(req.params.id);
-      if (!project) {
+      if (!project || project.userId !== userId) {
         res.status(404).json({ error: "Project not found" });
         return;
       }
@@ -152,9 +180,23 @@ export function createWorkshopRouter(repo: WorkshopRepo): Router {
 
   /**
    * PUT /api/projects/:id - Update a project (name and/or data).
+   *
+   * Authenticated, and only the owner may write. Somebody else's id is a 404.
    */
-  router.put("/projects/:id", async (req: Request, res: Response) => {
+  router.put("/projects/:id", authenticate, async (req: Request, res: Response) => {
     try {
+      const userId = callerId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Unknown user for this token" });
+        return;
+      }
+
+      const existing = await repo.getProject(req.params.id);
+      if (!existing || existing.userId !== userId) {
+        res.status(404).json({ error: "Project not found" });
+        return;
+      }
+
       const parsed = UpdateProjectSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
@@ -170,9 +212,23 @@ export function createWorkshopRouter(repo: WorkshopRepo): Router {
 
   /**
    * DELETE /api/projects/:id - Delete a project.
+   *
+   * Authenticated, and only the owner may delete. Somebody else's id is a 404.
    */
-  router.delete("/projects/:id", async (req: Request, res: Response) => {
+  router.delete("/projects/:id", authenticate, async (req: Request, res: Response) => {
     try {
+      const userId = callerId(req);
+      if (!userId) {
+        res.status(401).json({ error: "Unknown user for this token" });
+        return;
+      }
+
+      const existing = await repo.getProject(req.params.id);
+      if (!existing || existing.userId !== userId) {
+        res.status(404).json({ error: "Project not found" });
+        return;
+      }
+
       await repo.deleteProject(req.params.id);
       res.status(204).send();
     } catch (err) {
