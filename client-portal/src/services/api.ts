@@ -4,6 +4,12 @@
  * Includes robust mocks with artificial network latency that persist state locally.
  */
 import { normalizeAIUsage, type AIUsageSnapshot } from '../utils/aiGenerationAllowance';
+import {
+  LEGACY_PROJECTS_KEY,
+  LEGACY_PROJECTS_MIGRATED_KEY,
+  migrateLegacyProjects,
+  type LegacyProjectMigration,
+} from './projectMigration';
 
 // Data Interfaces
 export interface Project {
@@ -25,6 +31,7 @@ export interface Project {
 }
 
 export interface User {
+
   id: string;
   name: string;
   email: string;
@@ -172,80 +179,6 @@ export interface AIPatternJobResponse {
   /** True when the unit charged for this job was given back after it failed. */
   allowanceRefunded?: boolean;
 }
-
-// Fallback initial projects if nothing is in localStorage yet
-const INITIAL_PROJECTS: Project[] = [
-  {
-    id: 'rose-heart',
-    name: 'Rose Heart Patch',
-    owner: 'You',
-    avatar: '👑',
-    role: 'owner',
-    lastUpdated: '5 minutes ago',
-    gridSize: '16x16 Grid',
-    collaboratorsCount: 3,
-    activeSessionId: 'rose-heart-collab',
-    complexity: 'Hobbyist',
-    previewColor: 'from-rose-500 to-amber-500',
-    description: 'A beautiful rose patch designed on a basic canvas.'
-  },
-  {
-    id: 'spring-tulip',
-    name: 'Spring Tulip Border',
-    owner: 'You',
-    avatar: '👑',
-    role: 'owner',
-    lastUpdated: '2 days ago',
-    gridSize: '24x24 Grid',
-    collaboratorsCount: 1,
-    activeSessionId: 'tulip-collab',
-    complexity: 'Pro',
-    previewColor: 'from-emerald-500 to-teal-400',
-    description: 'Elegant border with tulip motifs, optimized for domestic machine loop sizes.'
-  },
-  {
-    id: 'vintage-floral',
-    name: 'Vintage Floral Border',
-    owner: 'Elena Crafter',
-    avatar: '🌸',
-    role: 'collaborator',
-    lastUpdated: '2 hours ago',
-    gridSize: '32x32 Grid',
-    collaboratorsCount: 4,
-    activeSessionId: 'floral-workshop',
-    complexity: 'Masterpiece',
-    previewColor: 'from-violet-500 to-fuchsia-400',
-    description: 'Intricate vintage floral compilation shared for joint editing and thread density calibration.'
-  },
-  {
-    id: 'golden-retriever',
-    name: 'Golden Retriever Portrait',
-    owner: 'Dave Digitizer',
-    avatar: '🐕',
-    role: 'collaborator',
-    lastUpdated: 'Yesterday',
-    gridSize: '16x16 Grid',
-    collaboratorsCount: 2,
-    activeSessionId: 'retriever-workshop',
-    complexity: 'Masterpiece',
-    previewColor: 'from-amber-600 to-yellow-400',
-    description: 'Photorealistic pet portrait utilizing advanced satin-stitch shading and blending palettes.'
-  },
-  {
-    id: 'cyberpunk-dragon',
-    name: 'Cyberpunk Dragon Patch',
-    owner: 'StitchMaster Pro',
-    avatar: '🐉',
-    role: 'collaborator',
-    lastUpdated: '3 days ago',
-    gridSize: '48x48 Grid',
-    collaboratorsCount: 5,
-    activeSessionId: 'dragon-workshop',
-    complexity: 'Pro',
-    previewColor: 'from-pink-600 to-rose-400',
-    description: 'High-density futuristic dragon emblem suitable for jacket back embroidery.'
-  }
-];
 
 /**
  * A pattern request that a real backend refused (or that never reached one).
@@ -613,25 +546,48 @@ class ApiClient {
    * Retrieves all projects available to the active user session.
    */
   async getProjects(): Promise<Project[]> {
+    if (!localStorage.getItem('stitchwise_token')) {
+      throw new Error('Please sign in to see the patterns saved to your account.');
+    }
     if (this.isLiveBackend) {
       try {
         const response = await fetch(`${this.apiBaseUrl}/projects`, {
           headers: this.getHeaders()
         });
         if (!response.ok) throw new Error('Failed to fetch projects');
-        return await response.json();
+        const projects: Project[] = await response.json();
+        const migrated = await this.migrateLegacyProjectsOnce(projects);
+        if (migrated.uploaded > 0) {
+          const again = await fetch(`${this.apiBaseUrl}/projects`, { headers: this.getHeaders() });
+          if (again.ok) return await again.json();
+        }
+        return projects;
       } catch (err) {
         throw err instanceof Error ? err : new Error('Request failed');
       }
     }
 
-    // Mock/localStorage Implementation
-    const stored = localStorage.getItem('stitchwise_projects');
-    if (!stored) {
-      localStorage.setItem('stitchwise_projects', JSON.stringify(INITIAL_PROJECTS));
-      return INITIAL_PROJECTS;
-    }
-    return JSON.parse(stored);
+    // The account is the only store. There is no browser-only copy to fall
+    // back to, so a signed-out or offline caller is told, not served a mock.
+    throw new Error('Could not reach the server. Check your connection and try again.');
+  }
+
+  /**
+   * Uploads projects left in `localStorage['stitchwise_projects']` by the old
+   * browser-only store into the account, exactly once.
+   */
+  private async migrateLegacyProjectsOnce(
+    accountProjects: Project[],
+  ): Promise<LegacyProjectMigration> {
+    return migrateLegacyProjects({
+      readLegacy: () => localStorage.getItem(LEGACY_PROJECTS_KEY),
+      clearLegacy: () => localStorage.removeItem(LEGACY_PROJECTS_KEY),
+      alreadyMigrated: () => localStorage.getItem(LEGACY_PROJECTS_MIGRATED_KEY) !== null,
+      markMigrated: () =>
+        localStorage.setItem(LEGACY_PROJECTS_MIGRATED_KEY, new Date().toISOString()),
+      accountNames: accountProjects.map(p => p.name),
+      create: (name, data) => this.createProject({ name, data } as Partial<Project>),
+    });
   }
 
   /**
@@ -658,81 +614,46 @@ class ApiClient {
         throw err instanceof Error ? err : new Error('Request failed');
       }
     }
-    const projects = await this.getProjects();
-    return projects.find((p) => p.id === id) || null;
+    // The account is the only store — there is no browser copy to read.
+    throw new Error('Could not reach the server. Check your connection and try again.');
   }
 
   /**
    * Registers a new project in the system.
    */
   async createProject(data: Partial<Project>): Promise<Project> {
-    if (this.isLiveBackend) {
-      try {
-        const response = await fetch(`${this.apiBaseUrl}/projects`, {
-          method: 'POST',
-          headers: this.getHeaders(),
-          body: JSON.stringify(data)
-        });
-        if (!response.ok) throw new Error('Failed to register project');
-        return await response.json();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Request failed');
-      }
-    }
-
-    // Mock/localStorage Implementation
-    const projects = await this.getProjects();
-    const newProject: Project = {
-      id: data.id || `project-${Date.now()}`,
-      name: data.name || 'Untitled Pattern',
-      owner: 'You',
-      avatar: data.avatar || '🧵',
-      role: 'owner',
-      lastUpdated: 'Just now',
-      gridSize: data.gridSize || '16x16 Grid',
-      collaboratorsCount: 0,
-      activeSessionId: `session-${Math.floor(Math.random() * 900000 + 100000)}`,
-      complexity: data.complexity || 'Hobbyist',
-      previewColor: data.previewColor || 'from-brand-500 to-rose-400',
-      description: data.description || '',
-      createdAt: new Date().toISOString()
-    };
-
-    projects.unshift(newProject);
-    localStorage.setItem('stitchwise_projects', JSON.stringify(projects));
-    return newProject;
+    // The account is the only store. The whole project payload rides in
+    // `data` so nothing the UI knows about is dropped by the server's
+    // narrower schema.
+    const response = await fetch(`${this.apiBaseUrl}/projects`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({
+        name: data.name || 'Untitled Pattern',
+        data: JSON.stringify(data),
+      })
+    });
+    if (!response.ok) throw new Error('Failed to save project');
+    return await response.json();
   }
 
   /**
    * Updates an existing project's metadata by ID.
    */
   async updateProject(id: string, data: Partial<Project>): Promise<Project | null> {
-    if (this.isLiveBackend) {
-      try {
-        const response = await fetch(`${this.apiBaseUrl}/projects/${id}`, {
-          method: 'PATCH',
-          headers: this.getHeaders(),
-          body: JSON.stringify(data)
-        });
-        if (!response.ok) throw new Error('Failed to update project');
-        return await response.json();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Request failed');
-      }
-    }
-    const projects = await this.getProjects();
-    const idx = projects.findIndex((p) => p.id === id);
-    if (idx === -1) return null;
-
-    const updatedProject = {
-      ...projects[idx],
-      ...data,
-      lastUpdated: 'Just now'
-    };
-
-    projects[idx] = updatedProject;
-    localStorage.setItem('stitchwise_projects', JSON.stringify(projects));
-    return updatedProject;
+    // The account is the only store: PUT /api/projects/:id, owner-checked on
+    // the server (somebody else's id answers 404).
+    const { name, ...rest } = data;
+    const response = await fetch(`${this.apiBaseUrl}/projects/${id}`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify({
+        ...(name !== undefined ? { name } : {}),
+        data: JSON.stringify(rest),
+      })
+    });
+    if (!response.ok) throw new Error('Failed to update project');
+    return await response.json();
   }
 
   /**

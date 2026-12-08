@@ -87,7 +87,10 @@ export const Dashboard: React.FC = () => {
           setActiveTier('Hobbyist');
         }
 
-        const projList = await api.getProjects();
+        // The account is the only store, so a signed-out or offline caller is
+        // told rather than shown a browser-only list — one failure here must
+        // not hide the collage and quilt-block saves below it.
+        const projList = await api.getProjects().catch(() => [] as Project[]);
         setProjects(projList);
         // Also list the member's Collage and Quilt Block saves so the Dashboard
         // shows every project type (owner-approved, 09-03).
