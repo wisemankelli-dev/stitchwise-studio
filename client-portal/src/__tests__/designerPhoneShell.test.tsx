@@ -1,8 +1,9 @@
 /**
  * Phone shell (below lg) — pins the layout the owner asked for on 11-17:
  * the grid opens at the top of a viewport-height page, the left panel is not
- * stacked above it, and the Colour/Tools controls live in one sheet that is
- * closed by default. Desktop must keep the two-column DOM it has today.
+ * stacked above it, and the Colour/Tools controls live in one sheet that opens
+ * on the describe panel (owner 12-08). Desktop must keep the two-column DOM it
+ * has today.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
@@ -88,7 +89,7 @@ describe('Designer — phone shell', () => {
     expect(screen.getByTestId('phone-bottom-bar')).toBeInTheDocument();
   });
 
-  it('puts the canvas stage above the bottom bar and opens with the sheet closed', () => {
+  it('puts the canvas stage above the bottom bar and opens on the describe panel', () => {
     stubViewport(false);
     renderDesigner();
 
@@ -96,7 +97,11 @@ describe('Designer — phone shell', () => {
     const bar = screen.getByTestId('phone-bottom-bar');
     expect(stage.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    expect(screen.queryByTestId('phone-bottom-sheet')).toBeNull();
+    // Owner 12-08: the description box is the first thing on screen, not a tab
+    // nobody knows to open.
+    expect(screen.getByTestId('phone-bottom-sheet')).toBeInTheDocument();
+    expect(screen.getByTestId('phone-ai-panel')).toBeInTheDocument();
+    expect(screen.getByLabelText('Design prompt')).toBeInTheDocument();
     // The grid is on screen from the first paint.
     expect(stage.querySelector('canvas')).toBeTruthy();
   });
@@ -135,25 +140,48 @@ describe('Designer — phone shell', () => {
     expect(screen.queryByTestId('phone-bottom-sheet')).toBeNull();
   });
 
-  it('opens all five tabs from one sheet, and the ✨ AI button opens the AI tab', () => {
+  it('opens all five tabs from one sheet, already on the describe panel', () => {
     stubViewport(false);
     renderDesigner();
 
-    fireEvent.click(screen.getByTestId('phone-bar-ai'));
     expect(screen.getByTestId('phone-bottom-sheet')).toBeInTheDocument();
     expect(screen.getByTestId('phone-ai-panel')).toBeInTheDocument();
-    for (const label of ['Colour', 'Tools', 'Canvas', 'AI', 'File']) {
+    for (const label of ['Colour', 'Tools', 'Canvas', 'Generate', 'File']) {
       expect(screen.getByRole('tab', { name: label })).toBeInTheDocument();
     }
-    // The ✨ button only opens the sheet: nothing has been generated.
+    // The bottom-bar button only opens and closes the sheet: nothing generated.
     expect(screen.getByTestId('phone-bar-ai').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('phone-bar-ai').textContent).toContain('Create');
+    fireEvent.click(screen.getByTestId('phone-bar-ai'));
+    expect(screen.queryByTestId('phone-bottom-sheet')).toBeNull();
+  });
+
+  it('offers the product shapes at the top of the describe panel, and a pick fills neither prompt nor allowance', () => {
+    stubViewport(false);
+    renderDesigner();
+
+    const row = screen.getByTestId('phone-shape-row');
+    const panel = screen.getByTestId('phone-ai-panel');
+    // The row is the first thing in the panel — above the prompt box.
+    expect(row.compareDocumentPosition(panel.querySelector('input[aria-label="Design prompt"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const name of ['Bag Charm', 'Stocking', 'Ornament', '5×7 Frame', 'Pillow']) {
+      expect(screen.getByTestId(`phone-shape-${name}`)).toBeInTheDocument();
+    }
+
+    const stocking = screen.getByTestId('phone-shape-Stocking');
+    fireEvent.click(stocking);
+    expect(stocking.getAttribute('aria-pressed')).toBe('true');
+    // No prompt written and no generation spent.
+    expect((screen.getByLabelText('Design prompt') as HTMLInputElement).value).toBe('');
+    // Picking Stocking unlocks the one-tap stocking designs in the same panel.
+    expect(screen.getByTestId('basic-options-gallery')).toBeInTheDocument();
+    expect(screen.getByText('Simple stocking designs')).toBeInTheDocument();
   });
 
   it('puts the allowance line directly above Generate in the AI tab', () => {
     stubViewport(false);
     renderDesigner();
 
-    fireEvent.click(screen.getByTestId('phone-bar-ai'));
     const cost = screen.getByTestId('ai-generation-cost');
     const generate = screen.getByTestId('phone-generate');
     // Cost line first in document order, and the button right after it.
@@ -165,8 +193,8 @@ describe('Designer — phone shell', () => {
     stubViewport(false);
     renderDesigner();
 
-    // The sheet is closed on first paint, so open it from the bar and switch
-    // tabs — the five tabs are announced as tabs, with the active one selected.
+    // The sheet opens on the describe panel, so switch tabs from there — the
+    // five tabs are announced as tabs, with the active one selected.
     fireEvent.click(screen.getByTestId('phone-bar-tools'));
     const canvasTab = screen.getByRole('tab', { name: 'Canvas' });
     fireEvent.click(canvasTab);
