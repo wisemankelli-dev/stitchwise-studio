@@ -163,19 +163,22 @@ describe('storefront delivery copy — promises match what the app can actually 
     // Step 2: grid patterns land in the Designer, both collages in the Collage
     // studio.
     expect(text).toContain('grid patterns appear in your Designer');
-    expect(text).toContain('the Rainbow Trout Collage and the Rooster Collage appear in your Collage studio');
+    expect(text).toContain(
+      'the Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio',
+    );
 
     // Step 3: named per product, not one shared promise.
     expect(text).toContain('Rainbow Trout: open it in the Designer');
     expect(text).toContain('Rainbow Trout Collage: open it in your Collage studio');
     expect(text).toContain('Rooster Collage: open it in your Collage studio');
+    expect(text).toContain('Cheshire Cat Collage: open it in your Collage studio');
   });
 
   it('footer names every path instead of one account delivery', async () => {
     const text = await renderStorefrontText();
     expect(text).toContain('Grid patterns appear in your account');
     expect(text).toContain(
-      'The Rainbow Trout Collage and the Rooster Collage appear in your Collage studio on login',
+      'The Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio on login',
     );
   });
 
