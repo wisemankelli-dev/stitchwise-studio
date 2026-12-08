@@ -237,6 +237,95 @@ describe("direct-draw CHARM (bear-family ornament, 54×54 floor)", () => {
   });
 });
 
+/**
+ * SNOWFLAKE charm (owner 12-08: "i tried to generate a simple bag charge of a
+ * snowflake on my phone. Disaster. Just a blob on the screen again.").
+ *
+ * At the 54-cell charm floor the photo→quantize→mask chain filled the circle
+ * with a blue mass: a snowflake's arms are ONE cell wide and the white gaps
+ * between them cannot survive that chain. The flake is therefore drawn as
+ * geometry — six arms, branch ticks, a hexagonal hub, white field between the
+ * arms, inside the same ornament ring + crown loop as the bear charm.
+ */
+describe("direct-draw SNOWFLAKE charm (tryDirectDraw shape=ornament, prompt snowflake)", () => {
+  const g = tryDirectDraw({ shape: "ornament", prompt: "snowflake", canvasWidth: 54, canvasHeight: 54 })!;
+  const NAVY = "#113b69";
+  const WHITE = "#ffffff";
+
+  it("fires for a snowflake on a charm/ornament preset (54×54 floor)", () => {
+    expect(g).toBeTruthy();
+    expect(g.length).toBe(54);
+    expect(g[0].length).toBe(54);
+    // the Bag Charm preset sends shape "ornament" with the describe-box text
+    expect(tryDirectDraw({ shape: "ornament", prompt: "a simple snowflake", canvasWidth: 54, canvasHeight: 54 })).toBeTruthy();
+    expect(tryDirectDraw({ shape: "ornament", prompt: "snow flake", canvasWidth: 54, canvasHeight: 54 })).toBeTruthy();
+  });
+
+  it("has SIX arms: a navy cell in every 60° sector at the arm radius", () => {
+    const c0 = 26.5;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * 60 * Math.PI) / 180;
+      let hit = false;
+      for (let d = 12; d <= 16 && !hit; d++) {
+        const c = Math.round(c0 + d * Math.cos(a) - 0.5);
+        const r = Math.round(c0 + d * Math.sin(a) - 0.5);
+        if (colorAt(g, r, c) === NAVY) hit = true;
+      }
+      expect({ sector: k, arm: hit }).toEqual({ sector: k, arm: true });
+    }
+  });
+
+  it("has WHITE between the arms — it is a flake, not a filled mass", () => {
+    const c0 = 26.5;
+    for (let k = 0; k < 6; k++) {
+      // 30° off every arm, at half the arm radius: the gap between two arms
+      const a = ((k * 60 + 30) * Math.PI) / 180;
+      const c = Math.round(c0 + 11 * Math.cos(a) - 0.5);
+      const r = Math.round(c0 + 11 * Math.sin(a) - 0.5);
+      expect(colorAt(g, r, c)).toBe(WHITE);
+    }
+    const h = hist(g);
+    expect(h[NAVY]).toBeGreaterThan(200); // the flake is really drawn
+    expect(h[WHITE]).toBeGreaterThan(600); // and the field between the arms is white
+  });
+
+  it("is exactly mirror-symmetric top/bottom and left/right", () => {
+    for (let r = 0; r < 54; r++) {
+      for (let c = 0; c < 54; c++) {
+        expect(colorAt(g, r, c)).toBe(colorAt(g, 53 - r, c));
+        expect(colorAt(g, r, c)).toBe(colorAt(g, r, 53 - c));
+      }
+    }
+  });
+
+  it("sits inside the ornament ring, with empty fabric in the corners", () => {
+    expect(colorAt(g, 0, 0)).toBe("");
+    expect(colorAt(g, 53, 53)).toBe("");
+    expect(colorAt(g, 0, 53)).toBe("");
+    expect(colorAt(g, 53, 0)).toBe("");
+    // the ring is navy, the flake is navy — both are the same thread (DMC 939)
+    expect(hist(g)[NAVY]).toBeGreaterThan(300);
+  });
+
+  it("is deterministic — two builds are byte-identical", () => {
+    const g2 = tryDirectDraw({ shape: "ornament", prompt: "snowflake", canvasWidth: 54, canvasHeight: 54 })!;
+    expect(g2).toEqual(g);
+  });
+
+  it("scales up to a large ornament canvas without changing the design", () => {
+    const big = tryDirectDraw({ shape: "ornament", prompt: "snowflake", canvasWidth: 90, canvasHeight: 90 })!;
+    expect(big.length).toBe(90);
+    expect(big[0].length).toBe(90);
+    expect(colorAt(big, 0, 0)).toBe("");
+    expect(hist(big)["#113b69"]).toBeGreaterThan(500);
+  });
+
+  it("a bear keeps priority when a design names both, so saved bear charms do not change", () => {
+    const bear = tryDirectDraw({ shape: "ornament", prompt: "teddy bear with a snowflake", canvasWidth: 54, canvasHeight: 54 })!;
+    expect(bear).toEqual(tryDirectDraw({ shape: "ornament", prompt: "teddy bear", canvasWidth: 54, canvasHeight: 54 })!);
+  });
+});
+
 describe("direct-draw ELIGIBILITY GATES", () => {
   it("stocking fires for ANY stocking generation (no subject dependency)", () => {
     expect(tryDirectDraw({ shape: "stocking" })).toBeTruthy();

@@ -328,8 +328,253 @@ function buildStocking(rows: number, cols: number): StitchGrid {
   return out;
 }
 
+// ══════════════════════════════ SNOWFLAKE CHARM ════════════════════════════
+/**
+ * A SNOWFLAKE on a charm/ornament preset (owner 12-08: "i tried to generate a
+ * simple bag charge of a snowflake on my phone. Disaster. Just a blob on the
+ * screen again."). At the 54-cell charm floor a six-armed flake's arms are ONE
+ * cell wide, so the photo→quantize→mask chain fills the circle with a blue mass
+ * — the model cannot draw the white gaps between the arms at this size.
+ *
+ * So it is drawn as geometry, like the bear: the same ornament ring + crown
+ * loop, a white field inside the rim, and a six-armed flake of navy arms,
+ * branch ticks and a hexagonal hub. One cell of white between every arm, so the
+ * structure reads at a glance on a phone. Deterministic: same input, same grid.
+ *
+ * Every constant is in the 54-cell reference space and scales by s = N/54.
+ */
+const SNOW = "#113b69"; // DMC 939 — the same navy as the ring, so the flake reads
+
+/** Snowflake geometry in 54-space, relative to the flake centre. */
+const FLAKE = {
+  armLen: 17.0, // tip radius — inside the ring (Ri 21.8) with white all round
+  armHalf: 0.8, // half-thickness of an arm (→ 1 continuous cell after the vote)
+  hubR: 2.3, // filled hexagonal hub
+  tickAt: [0.55, 0.8], // where the side branches leave the arm
+  tickLen: 3.6,
+  tickHalf: 0.6,
+  tickAngle: (55 * Math.PI) / 180, // branch angle off the arm
+} as const;
+
+/** Distance from a point to a line segment. */
+function distToSeg(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+  const dx = px - (ax + t * vx);
+  const dy = py - (ay + t * vy);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function buildSnowflakeCharm(N: number): StitchGrid {
+  const s = N / 54;
+  // Everything is centred on the GRID centre (N-1)/2, which is a cell centre for
+  // an even N. The 4-subcell vote breaks a 2-2 tie by insertion order, so a
+  // purely geometric render comes out one cell asymmetric across the axis —
+  // and a snowflake that is not symmetric looks wrong at a glance. So the
+  // top-left quadrant is rendered once and mirrored into the other three.
+  const c0 = (N - 1) / 2;
+  const R = 21.2 * s;
+  const Ri = 20.0 * s;
+  const crownY = c0 - 22.8 * s; // the hanging loop, standing clear of the ring
+  const inC = (x: number, y: number, px: number, py: number, r: number): boolean =>
+    (x - px) * (x - px) + (y - py) * (y - py) <= r * r;
+
+  // The six arms + their branch ticks, as segments around the flake centre.
+  const segs: Array<{ ax: number; ay: number; bx: number; by: number; half: number }> = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k * 60 * Math.PI) / 180;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    segs.push({
+      ax: c0,
+      ay: c0,
+      bx: c0 + FLAKE.armLen * s * ux,
+      by: c0 + FLAKE.armLen * s * uy,
+      half: FLAKE.armHalf * s,
+    });
+    for (const f of FLAKE.tickAt) {
+      const ox = c0 + FLAKE.armLen * s * f * ux;
+      const oy = c0 + FLAKE.armLen * s * f * uy;
+      for (const sgn of [-1, 1] as const) {
+        const b = a + sgn * FLAKE.tickAngle;
+        segs.push({
+          ax: ox,
+          ay: oy,
+          bx: ox + FLAKE.tickLen * s * Math.cos(b),
+          by: oy + FLAKE.tickLen * s * Math.sin(b),
+          half: FLAKE.tickHalf * s,
+        });
+      }
+    }
+  }
+
+  const onFlake = (x: number, y: number): boolean => {
+    const dx = x - c0;
+    const dy = y - c0;
+    // hexagonal hub (max of |dx| and the two 60° axes is a hex distance)
+    const u = Math.abs(dx);
+    const v = Math.abs(dx * 0.5 + dy * (Math.sqrt(3) / 2));
+    const w = Math.abs(dx * 0.5 - dy * (Math.sqrt(3) / 2));
+    if (Math.max(u, v, w) <= FLAKE.hubR * s) return true;
+    for (const sg of segs) {
+      if (distToSeg(x, y, sg.ax, sg.ay, sg.bx, sg.by) <= sg.half) return true;
+    }
+    return false;
+  };
+
+  const zone = (sx: number, sy: number): string => {
+    if (!inC(sx, sy, c0, c0, R)) return ""; // outside the ornament → empty fabric
+    if (inC(sx, sy, c0, crownY, 2.3 * s)) return CHROWN; // crown loop
+    if (!inC(sx, sy, c0, c0, Ri)) return CHROWN; // ornament rim
+    return onFlake(sx, sy) ? SNOW : WHITE; // flake on a white field
+  };
+
+  const out: StitchGrid = [];
+  for (let r = 0; r < N; r++) {
+    const row: StitchCell[] = [];
+    for (let c = 0; c < N; c++) {
+      const votes = new Map<string, number>();
+      for (const [dx, dy] of SUB) {
+        const z = zone(c + dx, r + dy);
+        votes.set(z, (votes.get(z) ?? 0) + 1);
+      }
+      let best = "";
+      let bestN = 0;
+      for (const [z, n] of votes) {
+        if (n > bestN) { bestN = n; best = z; }
+      }
+      row.push(cell(best));
+    }
+    out.push(row);
+  }
+  // Mirror the top-left quadrant — exact 4-fold symmetry by construction.
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      out[r][c] = { ...out[Math.min(r, N - 1 - r)][Math.min(c, N - 1 - c)] };
+    }
+  }
+  return out;
+}
+
+// ══════════════════════ COLLAPSED-RESULT DETECTOR ══════════════════════════
+/**
+ * A result that collapsed to a filled mass must be reported as a FAILURE, never
+ * handed back as a success (owner 12-08: "just a blob on the screen again").
+ *
+ * Measured on the SUBJECT only, inside its own bounding box: white / near-white
+ * is the fabric field, exactly as qualityGate counts it, so the charm's white
+ * field is not "content". A shape preset's circle occupies π/4 ≈ 0.79 of its
+ * bbox, so a mass that fills the preset reads ~0.78 here and the COLLAPSE_FILL
+ * bar of 0.60 means "≥ ~76 % of a circular preset covered by subject".
+ *
+ * Three signals must ALL agree — coverage, almost no colour variety, and no
+ * structure. Measured on the business's own grids: a filled mass has ~1 colour
+ * run per row (1.0 for a solid circle, 1.3 for the owner's blue blob), while
+ * every real design has many (snowflake 7.4, bear charm 6.1, stocking 5.9, a
+ * two-colour heart 2.9). Coverage or colour count alone would condemn a
+ * legitimately simple design — a navy snowflake on white is two colours.
+ * Every grid drawn by tryDirectDraw is geometric and never runs through this.
+ */
+export const COLLAPSE_FILL = 0.6;
+export const COLLAPSE_COLORS = 3;
+export const COLLAPSE_RUNS_PER_ROW = 1.6;
+
+/** Near-white / low-saturation tones are the fabric field, not subject. */
+function isFieldHex(hex: string): boolean {
+  const h = (hex || "").toLowerCase();
+  if (h.length < 7) return false;
+  const r = parseInt(h.slice(1, 3), 16);
+  const g = parseInt(h.slice(3, 5), 16);
+  const b = parseInt(h.slice(5, 7), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return false;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  return (r > 245 && g > 245 && b > 245) || (max >= 190 && (max - min) / max <= 0.2);
+}
+
+export interface CollapseReport {
+  /** Human-readable reason, safe to show a customer (never says "AI"). */
+  reason: string;
+  /** Share of the content's bounding box covered by subject (0–1). */
+  fill: number;
+  /** Distinct thread colours in the subject. */
+  colors: number;
+  /** True when every row inside the bounding box is identical. */
+  identicalRows: boolean;
+  /** Average number of colour runs per row — a filled mass is ~1. */
+  runsPerRow: number;
+}
+
+export function detectCollapsedGrid(grid: StitchGrid | StitchCell[][]): CollapseReport | null {
+  let r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1;
+  const colors = new Set<string>();
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r] ?? [];
+    for (let c = 0; c < row.length; c++) {
+      const hex = row[c]?.color;
+      if (!hex) continue;
+      if (r < r0) r0 = r;
+      if (r > r1) r1 = r;
+      if (c < c0) c0 = c;
+      if (c > c1) c1 = c;
+      if (!isFieldHex(hex)) colors.add(hex.toLowerCase());
+    }
+  }
+  const boxArea = r1 < r0 ? 0 : (r1 - r0 + 1) * (c1 - c0 + 1);
+  // Nothing drawn, or too little content for "collapsed" to mean anything.
+  if (boxArea < 36) return null;
+  let subject = 0;
+  let runs = 0;
+  const rowSignatures: string[] = [];
+  for (let r = r0; r <= r1; r++) {
+    let sig = "";
+    let prev = "";
+    for (let c = c0; c <= c1; c++) {
+      const hex = grid[r]?.[c]?.color;
+      const isSubject = !!hex && !isFieldHex(hex);
+      if (isSubject) subject++;
+      sig += hex ? (isSubject ? "#" : "o") : ".";
+      // colour runs: a filled mass is one run per row, a design has many
+      if (hex) {
+        if (hex !== prev) runs++;
+        prev = hex;
+      } else {
+        prev = "";
+      }
+    }
+    rowSignatures.push(sig);
+  }
+  const rows = rowSignatures.length;
+  const fill = subject / boxArea;
+  const runsPerRow = rows ? runs / rows : 0;
+  const distinctRows = new Set(rowSignatures).size;
+  const identicalRows = rows >= 6 && distinctRows === 1;
+  const mass =
+    fill >= COLLAPSE_FILL && colors.size <= COLLAPSE_COLORS && runsPerRow <= COLLAPSE_RUNS_PER_ROW;
+  if (!mass && !identicalRows) return null;
+  return {
+    reason: identicalRows
+      ? "the design came out as a plain block with no pattern in it"
+      : `the design came out as a filled block (${Math.round(fill * 100)}% of its area covered by ${colors.size} colour${colors.size === 1 ? "" : "s"}) instead of a recognisable design`,
+    fill,
+    colors: colors.size,
+    identicalRows,
+    runsPerRow,
+  };
+}
+
 // ══════════════════════════════ ELIGIBILITY GATE ═══════════════════════════
 const BEAR_RE = /\bteddy\b|\bbear\b|\bbears?\b/i;
+const SNOWFLAKE_RE = /\bsnowflake|\bsnow\s*flake|\bflake\b/i;
 
 /** 3in × 18ct = 54×54 — the owner-set charm generation floor (10-26 14:32). */
 export const CHARM_GRID_FLOOR = 54;
@@ -360,10 +605,14 @@ export function tryDirectDraw(input: DirectDrawInput): StitchGrid | null {
   }
   if (shape === "ornament") {
     const source = `${input.patternName ?? ""} ${input.prompt ?? ""}`;
-    if (!BEAR_RE.test(source)) return null; // AI path for non-bear ornaments
     const w = Math.round(input.canvasWidth || 0);
     const h = Math.round(input.canvasHeight || 0);
     const gs = Math.max(w, h, CHARM_GRID_FLOOR);
+    // A named snowflake is geometry too (owner 12-08 — "simple bag charm of a
+    // snowflake" came back as a filled blue mass). Bear wins when both are
+    // named, so an existing "teddy bear with a snowflake" design is unchanged.
+    if (!BEAR_RE.test(source) && SNOWFLAKE_RE.test(source)) return buildSnowflakeCharm(gs);
+    if (!BEAR_RE.test(source)) return null; // AI path for other ornaments
     return buildCharm(gs);
   }
   return null;
