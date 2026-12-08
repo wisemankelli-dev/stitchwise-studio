@@ -65,7 +65,7 @@ export const PATTERNS_CATALOG: CatalogPattern[] = [
       "The Cheshire Cat as a collage quilting pattern — 26 cuttable pieces on a fabric base layer, ready to arrange, cut and assemble. Log in with your checkout email after purchase and the project appears in your Collage studio, ready to edit and cut. No subscription required.",
     priceLabel: "$4.50",
     imageUrl: "/patterns/cheshire-cat-collage.png",
-    paymentUrl: "https://buy.stripe.com/REPLACE_ME",
+    paymentUrl: "https://buy.stripe.com/28E9AU035gk45k27Niew805",
     badge: "New",
     active: true,
   },
