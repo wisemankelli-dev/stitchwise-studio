@@ -264,7 +264,7 @@ if [ "$KEEP" = "1" ]; then
   sha256sum "$keep" > "$keep.sha256"
   echo "-> raw snapshot kept: $keep"
   _RET="$(dirname "${BASH_SOURCE[0]}")/db-backup-retention.sh"
-  [ -x "$_RET" ] && DB_BACKUP_DIR="$BACKUP_DIR" bash "$_RET" || true
+  [ -x "$_RET" ] && DB_BACKUP_DIR="$BACKUP_DIR" bash "$_RET" --apply || true
 fi
 
 echo "done: seed now equals live state (sha256 $NEW_SHA)"

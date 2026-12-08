@@ -127,15 +127,18 @@ if ! do_backup; then
   exit 1
 fi
 
-# Compress-only retention (disk-guard task 8130adea, 09-21): NEVER delete a
-# backup. db-backup-retention.sh keeps the newest DB_BACKUP_KEEP *.db
-# uncompressed and gzips the rest (content preserved, restorable after
-# gunzip). KEEP defaults to RETENTION above (2); db-backup-retention.sh's own
-# standalone default stays 8. Replaces the old rm-based pruning — backups
-# below the plan's restore floor (≤ 09-15) are kept, just compacted.
+# Retention (disk-guard task 8130adea, 09-21; pruning added 12-08): the backup
+# dir grew to 2.9 GB of a 4 GB /home and blocked a publish, so
+# db-backup-retention.sh now prunes as well as compresses. It keeps the newest
+# DB_BACKUP_KEEP *.db uncompressed (gzip'ing the rest), keeps the newest
+# DB_BACKUP_GZ_KEEP (8) *.db.gz plus one per earlier calendar month and the
+# newest 2 quarantine-* dirs, never touches pre-restore-archive/, *.sha256,
+# *.marker or seed-snapshot.db.gz, and refuses to delete unless a gzip-verified
+# backup survives. --apply is required to delete: the script's own default is
+# dry-run.
 _RET_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/db-backup-retention.sh"
 if [ -x "$_RET_SCRIPT" ]; then
-  DB_BACKUP_KEEP="${DB_BACKUP_KEEP:-${RETENTION:-8}}" DB_BACKUP_DIR="$BACKUP_DIR" bash "$_RET_SCRIPT"
+  DB_BACKUP_KEEP="${DB_BACKUP_KEEP:-${RETENTION:-8}}" DB_BACKUP_DIR="$BACKUP_DIR" bash "$_RET_SCRIPT" --apply
 else
   echo "warning: db-backup-retention.sh missing — skipping retention" >&2
 fi
