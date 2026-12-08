@@ -152,6 +152,7 @@ for f in "${gz_all[@]}"; do
   size_kb=$(( $(stat -c %s -- "$f" 2>/dev/null || echo 0) / 1024 ))
   if [ "$DRY_RUN" = 1 ]; then
     echo "  would delete $(basename "$f") (${size_kb} KB)"
+    freed_kb=$((freed_kb + size_kb))
   else
     if rm -f -- "$f"; then
       echo "  deleted $(basename "$f") (${size_kb} KB)"
@@ -173,6 +174,7 @@ for ((q = KEEP_QUARANTINE; q < ${#qdirs[@]}; q++)); do
   size_kb="$(du -sk "$d" 2>/dev/null | cut -f1)"; size_kb="${size_kb:-0}"
   if [ "$DRY_RUN" = 1 ]; then
     echo "  would delete $(basename "$d")/ ($((size_kb / 1024)) MB)"
+    freed_kb=$((freed_kb + size_kb))
   else
     if rm -rf -- "$d"; then
       echo "  deleted $(basename "$d")/ ($((size_kb / 1024)) MB)"
