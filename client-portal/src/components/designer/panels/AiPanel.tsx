@@ -59,6 +59,15 @@ export interface AiPanelProps {
 
   aiStats: { stitches: number; colors: number; backstitch: number; crossStitch: number } | null;
   aiArtworkUrl: string | null;
+
+  /**
+   * Product shapes to start from, at the very top of the panel (owner 12-08:
+   * "no option for stocking bag charm..."). The same presets the Canvas tab
+   * lists — a pick sets the canvas and the mask, never the prompt and never a
+   * generation.
+   */
+  shapes: { name: string; active: boolean }[];
+  onSelectShape: (name: string) => void;
 }
 
 /**
@@ -100,6 +109,8 @@ export const AiPanel: React.FC<AiPanelProps> = ({
   onTogglePremium,
   aiStats,
   aiArtworkUrl,
+  shapes,
+  onSelectShape,
 }) => (
   <div className="space-y-3" data-testid="phone-ai-panel">
     {createOwnMode ? (
@@ -120,6 +131,35 @@ export const AiPanel: React.FC<AiPanelProps> = ({
       </div>
     ) : (
       <>
+        {/* Start from a product shape. The owner looks for Stocking and Bag
+            Charm before she types anything, so they are the first thing in the
+            panel. A pick only sets the canvas and the mask: the prompt is left
+            alone and no allowance unit is spent. */}
+        {shapes.length > 0 && (
+          <div data-testid="phone-shape-row">
+            <p className="text-[11px] font-bold text-slate-600 mb-1.5">Start from a shape</p>
+            <div className="flex flex-wrap gap-1.5">
+              {shapes.map((shape) => (
+                <button
+                  key={shape.name}
+                  type="button"
+                  data-testid={`phone-shape-${shape.name}`}
+                  aria-pressed={shape.active}
+                  onClick={() => onSelectShape(shape.name)}
+                  disabled={isGenerating}
+                  className={`min-h-[44px] rounded-lg border px-3 text-[11px] font-bold disabled:opacity-50 ${
+                    shape.active
+                      ? 'bg-blush-50 border-blush-300 text-blush-700'
+                      : 'bg-white border-purple-200 text-slate-700'
+                  }`}
+                >
+                  {shape.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Free deterministic shortcuts — never spend a generation. */}
         {basicOptions.length > 0 && (
           <div data-testid="basic-options-gallery">

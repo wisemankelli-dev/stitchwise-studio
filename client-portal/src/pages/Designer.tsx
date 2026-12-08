@@ -1265,8 +1265,13 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
   // Gating on the viewport rather than CSS keeps a hidden second copy of every
   // control out of the DOM, so the desktop DOM is exactly what it was.
   const isDesktop = useIsDesktop();
-  /** Phone sheet: one sheet, five tabs, closed by default. */
-  const [phoneSheet, setPhoneSheet] = useState<PhoneSheet>('closed');
+  /**
+   * Phone sheet: one sheet, five tabs. It opens on the DESCRIBE panel (owner
+   * 12-08, twice: "no where to write what you want to design"). The description
+   * box and the product shapes are the only creative starting points on a
+   * phone, so they are the first thing on screen instead of a tab nobody opens.
+   */
+  const [phoneSheet, setPhoneSheet] = useState<PhoneSheet>('ai');
   // The phone hides StitchGrid's own toolbar, so grid lines are controlled here
   // (the Canvas tab's switch) instead of inside StitchGrid.
   const [phoneGridLines, setPhoneGridLines] = useState(true);
@@ -1629,6 +1634,33 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
       return;
     }
     startFreshPresetCanvas(preset, w, h);
+  };
+
+  /**
+   * The five product shapes the owner looks for first (owner 12-08: "no option
+   * for stocking bag charm..."). They sit at the TOP of the describe panel so a
+   * phone never has to find the Canvas tab: same CANVAS_PRESETS, same handler,
+   * same canvas + mask — and never a prompt and never a generation.
+   */
+  const PHONE_SHAPE_NAMES = ['Bag Charm', 'Stocking', 'Ornament', '5×7 Frame', 'Pillow'];
+  const phoneShapeRow = PHONE_SHAPE_NAMES
+    .map((name) => CANVAS_PRESETS.find((p) => p.name === name))
+    .filter((preset): preset is CanvasPreset => Boolean(preset))
+    .map((preset) => ({
+      name: preset.name,
+      active: activePreset?.inchW === preset.inchW && activePreset?.inchH === preset.inchH,
+    }));
+
+  /**
+   * A shape picked in the describe panel. Identical to the Canvas tab, except
+   * that a canvas which already holds stitches sends the sheet to the Canvas
+   * tab, where the "replace what's on the canvas?" confirm lives — a pick from
+   * here can never wipe drawn work silently.
+   */
+  const handleDescribeShape = (name: string) => {
+    const hasStitches = Object.keys(grid).some((k) => grid[k]);
+    handlePhonePreset(name);
+    if (hasStitches) setPhoneSheet('canvas');
   };
 
   /** Fabric count on the phone re-derives an active preset's canvas, like desktop. */
@@ -4242,6 +4274,8 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
               onTogglePremium={() => setPremiumModel((v) => !v)}
               aiStats={aiStats}
               aiArtworkUrl={aiArtworkUrl}
+              shapes={phoneShapeRow}
+              onSelectShape={handleDescribeShape}
             />
           )}
 
