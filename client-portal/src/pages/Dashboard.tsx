@@ -1,7 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { LayoutDashboard, Clock, ArrowRight, ShieldCheck, Heart, Sparkles, FolderHeart, CreditCard, Crown, ShoppingBag, Star, AlertCircle } from 'lucide-react';
-import { Project, MarketplaceListing, CollageProject, QuiltBlockDesign, api } from '../services/api';
+import { Project, MarketplaceListing, CollageProject, QuiltBlockDesign, SavedPatternSummary, api } from '../services/api';
+
+/**
+ * Lists one project type without letting it take the Dashboard down.
+ * A missing/failing lister yields an empty list, never a blank page.
+ */
+async function safeList<T>(list: () => Promise<T[]>, fallback: T[] = []): Promise<T[]> {
+  try {
+    const value = await list();
+    return Array.isArray(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 /** What the Manage Subscription click resolves to: a Stripe-hosted URL, or honest copy for the customer. */
 export type PortalOutcome = { ok: true; url: string } | { ok: false; message: string };
@@ -42,6 +55,10 @@ export const Dashboard: React.FC = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [collageProjects, setCollageProjects] = useState<CollageProject[]>([]);
   const [quiltBlocks, setQuiltBlocks] = useState<QuiltBlockDesign[]>([]);
+  // Designer patterns saved to the ACCOUNT (GET /api/patterns — the same list
+  // the Designer's Load menu reads), so a pattern saved on the phone shows up
+  // here on any device.
+  const [savedPatterns, setSavedPatterns] = useState<SavedPatternSummary[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [marketplaceListings, setMarketplaceListings] = useState<MarketplaceListing[]>([]);
   const [marketplaceLoading, setMarketplaceLoading] = useState<boolean>(true);
@@ -89,14 +106,17 @@ export const Dashboard: React.FC = () => {
 
         const projList = await api.getProjects();
         setProjects(projList);
-        // Also list the member's Collage and Quilt Block saves so the Dashboard
-        // shows every project type (owner-approved, 09-03).
-        const [collageList, quiltList] = await Promise.all([
-          api.listCollageProjects().catch(() => [] as CollageProject[]),
-          api.listQuiltBlocks().catch(() => [] as QuiltBlockDesign[]),
+        // Also list the member's Collage, Quilt Block and Designer saves so the
+        // Dashboard shows every project type (owner-approved, 09-03), and so a
+        // pattern saved on one device is listed on every device.
+        const [collageList, quiltList, designerList] = await Promise.all([
+          safeList<CollageProject>(() => api.listCollageProjects()),
+          safeList<QuiltBlockDesign>(() => api.listQuiltBlocks()),
+          safeList<SavedPatternSummary>(() => api.listPatterns()),
         ]);
         setCollageProjects(collageList);
         setQuiltBlocks(quiltList);
+        setSavedPatterns(designerList);
       } catch (err) {
         console.error('Error fetching dashboard data:', err);
       } finally {
@@ -171,11 +191,53 @@ export const Dashboard: React.FC = () => {
                   My Patterns
                 </h3>
                 <span className="inline-flex items-center rounded-full bg-blush-50 px-2.5 py-0.5 text-xs font-medium text-blush-700">
-                  {projects.length + collageProjects.length + quiltBlocks.length} created
+                  {projects.length + collageProjects.length + quiltBlocks.length + savedPatterns.length} created
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {savedPatterns.map((pattern) => (
+                  <div
+                    key={`designer-${pattern.id}`}
+                    className="bg-white rounded-2xl border border-blush-100 shadow-petal overflow-hidden hover:shadow-blush transition-all duration-200 flex flex-col h-full"
+                  >
+                    <div className="h-2.5 bg-gradient-to-r from-sky-400 to-sky-300" />
+                    <div className="p-6 flex-grow flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700">
+                            Designer
+                          </span>
+                          <span className="text-xs text-blush-400 font-medium flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {new Date(pattern.updatedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <Link to="/designer" className="hover:text-blush-600 transition-colors">
+                          <h4 className="text-base font-bold text-slate-800 line-clamp-1 mb-1">{pattern.name}</h4>
+                        </Link>
+                        <div className="flex items-center gap-2 text-xs text-slate-500 mt-2">
+                          <span className="text-base">✨</span>
+                          <span>{pattern.gridSize}×{pattern.gridSize} grid · {pattern.stitchCount} stitches</span>
+                        </div>
+                      </div>
+                      <div className="mt-6 pt-4 border-t border-blush-50 flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                          <span className="inline-flex items-center rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-700">
+                            On your account
+                          </span>
+                        </div>
+                        <Link
+                          to="/designer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-blush-700 bg-blush-50 hover:bg-blush-100 border border-blush-200 transition-colors"
+                        >
+                          Open Designer
+                          <ArrowRight className="h-3.5 w-3.5 text-blush-500" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ))}
                 {projects.map((project) => (
                   <div
                     key={`cross-${project.id}`}
@@ -302,11 +364,11 @@ export const Dashboard: React.FC = () => {
                     </div>
                   </div>
                 ))}
-                {projects.length + collageProjects.length + quiltBlocks.length === 0 ? (
+                {projects.length + collageProjects.length + quiltBlocks.length + savedPatterns.length === 0 ? (
                   <div className="col-span-full bg-white rounded-2xl border border-dashed border-blush-200 p-8 text-center">
                     <FolderHeart className="h-8 w-8 text-blush-300 mx-auto mb-3" />
                     <p className="text-sm text-blush-600/70">
-                      No saved projects yet — create a cross-stitch pattern, a collage quilt, or a quilt block to see it here.
+                      No saved patterns yet — create a pattern in the Designer, a collage quilt, or a quilt block to see it here.
                     </p>
                   </div>
                 ) : null}
