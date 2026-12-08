@@ -50,64 +50,17 @@ export const PatternLibrary: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-floral-soft">
-      {/* Header */}
+      {/* Header — the heading only: the products start on the first screen */}
       <div className="relative overflow-hidden bg-gradient-to-br from-blush-50 via-white to-blush-100 border-b border-blush-200">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-20">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-9 sm:py-12">
           <div className="text-center max-w-3xl mx-auto">
-            <div className="inline-flex items-center gap-x-2 rounded-full bg-blush-100/80 px-4 py-1.5 text-sm font-semibold text-blush-700 ring-1 ring-inset ring-blush-300/50 mb-6">
+            <div className="inline-flex items-center gap-x-2 rounded-full bg-blush-100/80 px-4 py-1.5 text-sm font-semibold text-blush-700 ring-1 ring-inset ring-blush-300/50 mb-4">
               <ShoppingBag className="h-4 w-4 text-blush-500" />
               Pattern Shop
             </div>
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-800 mb-4">
+            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-800">
               Pattern <span className="text-transparent bg-clip-text bg-gradient-to-r from-blush-500 to-blush-300">Library</span>
             </h1>
-            <p className="text-base text-slate-500 max-w-2xl mx-auto">
-              Buy individual patterns for small projects — checkout needs no account, then log in or create
-              one with the same email you paid with. Each purchase is a complete, ready-to-use pattern file
-              for the product described on its card.
-            </p>
-            {/* What you receive — process explained */}
-            <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-              <div className="rounded-2xl bg-white/70 backdrop-blur-sm ring-1 ring-blush-200/70 px-4 py-3.5 flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blush-100 text-blush-600">
-                  <ShoppingBag className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-sm font-bold text-slate-800">1. Buy</p>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Secure one-off checkout — pay without an account, using the email you'll log in with.
-                  </p>
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/70 backdrop-blur-sm ring-1 ring-blush-200/70 px-4 py-3.5 flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blush-100 text-blush-600">
-                  <LogIn className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-sm font-bold text-slate-800">2. Log in</p>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Log in — or create an account — with the email you paid with: grid patterns appear in your Designer when you log in with your checkout email, and the Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio when you log in with the same email.
-                  </p>
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/70 backdrop-blur-sm ring-1 ring-blush-200/70 px-4 py-3.5 flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blush-100 text-blush-600">
-                  <Scissors className="h-4 w-4" />
-                </span>
-                <div>
-                  <p className="text-sm font-bold text-slate-800">3. Stitch</p>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Rainbow Trout: open it in the Designer, adjust it, and export the pattern sheet — chart, DMC colour key, instructions. Rainbow Trout Collage: open it in your Collage studio, arrange the 69 pieces and cut. Rooster Collage: open it in your Collage studio, arrange the 94 pieces and export the numbered cutting guide as a PDF. Cheshire Cat Collage: open it in your Collage studio, arrange the 26 pieces and cut.
-                  </p>
-                </div>
-              </div>
-            </div>
-            <p className="mt-4 text-xs text-slate-400">
-              Buy it once, keep it forever — no subscription, ever.
-            </p>
-            <div className="mt-8">
-              <FloralDivider className="w-40 mx-auto" />
-            </div>
           </div>
         </div>
       </div>
@@ -185,13 +138,13 @@ export const PatternLibrary: React.FC = () => {
                   <h3 className="mt-4 font-script text-3xl text-slate-800 leading-snug">Rooster — Farmhouse Collage</h3>
                   <p className="mt-3 text-base leading-7 text-slate-600">{kit.benefit}</p>
                   <p className="mt-2 text-xs font-bold uppercase tracking-wide text-slate-400">{kit.specs}</p>
-                  <div className="mt-auto pt-6 flex flex-wrap items-center justify-between gap-4 border-t border-blush-100">
-                    <span className="text-3xl font-extrabold text-blush-600">{rp.priceLabel}</span>
+                  <div className="mt-auto pt-6 border-t border-blush-100">
+                    <span className="block text-3xl font-extrabold text-blush-600">{rp.priceLabel}</span>
                     <a
                       href={rp.paymentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full px-6 py-3 text-sm font-bold text-white bg-gradient-to-r from-floral-600 to-blush-500 hover:from-floral-700 hover:to-blush-600 shadow-[0_6px_18px_rgba(190,24,93,0.20)] active:scale-[0.98] transition-all duration-200"
+                      className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold text-white bg-gradient-to-r from-floral-600 to-blush-500 hover:from-floral-700 hover:to-blush-600 shadow-[0_6px_18px_rgba(190,24,93,0.20)] active:scale-[0.98] transition-all duration-200"
                     >
                       <ShoppingBag className="h-4 w-4" />
                       Buy Pattern
@@ -241,15 +194,15 @@ export const PatternLibrary: React.FC = () => {
                   </h3>
                   <p className="text-xs text-slate-500 line-clamp-2 mb-4">{pattern.description}</p>
 
-                  <div className="mt-auto flex items-center justify-between gap-3">
-                    <span className="text-lg font-extrabold text-blush-600">{pattern.priceLabel}</span>
+                  <div className="mt-auto pt-1">
+                    <span className="block text-lg font-extrabold text-blush-600">{pattern.priceLabel}</span>
                     <a
                       href={pattern.paymentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-blush-500 text-white hover:bg-blush-600 hover:shadow-blush active:scale-[0.98] transition-all duration-200"
+                      className="mt-3 inline-flex w-full min-h-[48px] items-center justify-center gap-2 px-4 rounded-xl text-sm font-bold bg-blush-500 text-white hover:bg-blush-600 hover:shadow-blush active:scale-[0.98] transition-all duration-200"
                     >
-                      <ShoppingBag className="h-3.5 w-3.5" />
+                      <ShoppingBag className="h-4 w-4" />
                       Buy Pattern
                     </a>
                   </div>
@@ -264,6 +217,58 @@ export const PatternLibrary: React.FC = () => {
             <Sparkles className="h-3.5 w-3.5 text-blush-400" />
             Secure one-off checkout · Grid patterns appear in your account · The Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio on login · No subscription required
           </p>
+        )}
+
+        {/* How it works — below the products, so the shop opens on what's for sale */}
+        {status === 'ready' && patterns.length > 0 && (
+          <div className="mt-16 pt-12 border-t border-blush-200 max-w-3xl mx-auto text-center">
+            <p className="text-base text-slate-500 max-w-2xl mx-auto">
+              Buy individual patterns for small projects — checkout needs no account, then log in or create
+              one with the same email you paid with. Each purchase is a complete, ready-to-use pattern file
+              for the product described on its card.
+            </p>
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+              <div className="rounded-2xl bg-white/70 backdrop-blur-sm ring-1 ring-blush-200/70 px-4 py-3.5 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blush-100 text-blush-600">
+                  <ShoppingBag className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-800">1. Buy</p>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    Secure one-off checkout — pay without an account, using the email you'll log in with.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/70 backdrop-blur-sm ring-1 ring-blush-200/70 px-4 py-3.5 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blush-100 text-blush-600">
+                  <LogIn className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-800">2. Log in</p>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    Log in — or create an account — with the email you paid with: grid patterns appear in your Designer when you log in with your checkout email, and the Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio when you log in with the same email.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-2xl bg-white/70 backdrop-blur-sm ring-1 ring-blush-200/70 px-4 py-3.5 flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blush-100 text-blush-600">
+                  <Scissors className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-800">3. Stitch</p>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    Rainbow Trout: open it in the Designer, adjust it, and export the pattern sheet — chart, DMC colour key, instructions. Rainbow Trout Collage: open it in your Collage studio, arrange the 69 pieces and cut. Rooster Collage: open it in your Collage studio, arrange the 94 pieces and export the numbered cutting guide as a PDF. Cheshire Cat Collage: open it in your Collage studio, arrange the 26 pieces and cut.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-6 text-xs text-slate-400">
+              Buy it once, keep it forever — no subscription, ever.
+            </p>
+            <div className="mt-8">
+              <FloralDivider className="w-40 mx-auto" />
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -11,6 +11,7 @@ export const Signup: React.FC = () => {
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
+  const [agreedToTerms, setAgreedToTerms] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +34,11 @@ export const Signup: React.FC = () => {
 
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+
+    if (!agreedToTerms) {
+      setError('Please agree to the Terms of Service and Privacy Policy to continue.');
       return;
     }
 
@@ -179,7 +185,8 @@ export const Signup: React.FC = () => {
                   type="checkbox"
                   required
                   className="h-4 w-4 text-blush-600 focus:ring-blush-500 border-slate-300 rounded"
-                  defaultChecked
+                  checked={agreedToTerms}
+                  onChange={(e) => setAgreedToTerms(e.target.checked)}
                 />
               </div>
               <div className="ml-2 text-xs text-slate-500 leading-normal">
