@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, Sparkles, ArrowRight } from 'lucide-react';
+import { Heart, Sparkles, ArrowRight, ShoppingBag } from 'lucide-react';
 import { NeedleThread, FloralDivider, DecorativeFlower, ScissorsSVG } from './DecorativeSVGs';
 
 /**
@@ -102,13 +102,20 @@ export const Hero: React.FC = () => {
           </p>
           
           {/* CTA Buttons */}
-          <div className="mt-10 flex items-center justify-center gap-x-6">
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
             <Link
               to="/designer"
               className="group rounded-xl bg-gradient-to-r from-blush-500 to-blush-400 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-blush-200/50 hover:shadow-xl hover:shadow-blush-300/50 hover:from-blush-600 hover:to-blush-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-500 flex items-center gap-2 transition-all duration-300 hover:-translate-y-0.5"
             >
               Explore the Designer
               <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1" />
+            </Link>
+            <Link
+              to="/patterns"
+              className="group rounded-xl bg-white/90 px-6 py-3.5 text-base font-semibold text-blush-700 ring-2 ring-blush-300 hover:bg-blush-50 hover:ring-blush-400 shadow-md shadow-blush-100/50 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blush-500 flex items-center gap-2 transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <ShoppingBag className="h-5 w-5" />
+              Pattern Shop
             </Link>
             <Link
               to="/submit-project"
