@@ -95,6 +95,11 @@ export const COLLAGE_GRANTS: Record<string, CollageGrantDef> = {
     name: "Rooster Collage",
     file: "rooster-collage.json",
   },
+  "cheshire-cat-collage": {
+    id: "cheshire-cat-collage",
+    name: "Cheshire Cat Collage",
+    file: "cheshire-cat-collage.json",
+  },
 };
 
 export const COLLAGE_GRANT_IDS = Object.keys(COLLAGE_GRANTS);

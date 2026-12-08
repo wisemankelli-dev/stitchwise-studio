@@ -86,7 +86,7 @@ export const PatternLibrary: React.FC = () => {
                 <div>
                   <p className="text-sm font-bold text-slate-800">2. Log in</p>
                   <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Log in — or create an account — with the email you paid with: grid patterns appear in your Designer when you log in with your checkout email, and the Rainbow Trout Collage and the Rooster Collage appear in your Collage studio when you log in with the same email.
+                    Log in — or create an account — with the email you paid with: grid patterns appear in your Designer when you log in with your checkout email, and the Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio when you log in with the same email.
                   </p>
                 </div>
               </div>
@@ -97,7 +97,7 @@ export const PatternLibrary: React.FC = () => {
                 <div>
                   <p className="text-sm font-bold text-slate-800">3. Stitch</p>
                   <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Rainbow Trout: open it in the Designer, adjust it, and export the pattern sheet — chart, DMC colour key, instructions. Rainbow Trout Collage: open it in your Collage studio, arrange the 69 pieces and cut. Rooster Collage: open it in your Collage studio, arrange the 94 pieces and export the numbered cutting guide as a PDF.
+                    Rainbow Trout: open it in the Designer, adjust it, and export the pattern sheet — chart, DMC colour key, instructions. Rainbow Trout Collage: open it in your Collage studio, arrange the 69 pieces and cut. Rooster Collage: open it in your Collage studio, arrange the 94 pieces and export the numbered cutting guide as a PDF. Cheshire Cat Collage: open it in your Collage studio, arrange the 26 pieces and cut.
                   </p>
                 </div>
               </div>
@@ -262,7 +262,7 @@ export const PatternLibrary: React.FC = () => {
         {status === 'ready' && patterns.length > 0 && (
           <p className="text-center text-xs text-slate-400 mt-10 flex items-center justify-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-blush-400" />
-            Secure one-off checkout · Grid patterns appear in your account · The Rainbow Trout Collage and the Rooster Collage appear in your Collage studio on login · No subscription required
+            Secure one-off checkout · Grid patterns appear in your account · The Rainbow Trout Collage, the Rooster Collage and the Cheshire Cat Collage appear in your Collage studio on login · No subscription required
           </p>
         )}
       </div>
