@@ -33,7 +33,12 @@ set -euo pipefail
 
 SQLITE_MAGIC="53514c69746520666f726d6174203300"   # "SQLite format 3\0"
 REQUIRED_TABLES=(User EmbroideryPattern Project)
-COUNTED_TABLES=(User EmbroideryPattern Project PatternPurchase CollageProject)
+# Every table that holds user content (see prisma/schema.prisma). Gap 110:
+# Project, CollageProject, QuiltBlockProject, ShowcasePhoto,
+# MarketplaceListing and ProjectInquiry are all somebody's saved work or
+# submission — a stale live DB that would drop rows from ANY of them must be
+# refused, not baked into the seed.
+COUNTED_TABLES=(User EmbroideryPattern Project CollageProject QuiltBlockProject ShowcasePhoto MarketplaceListing PatternPurchase ProjectInquiry)
 
 SITE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
