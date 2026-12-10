@@ -33,6 +33,7 @@ import {
 } from "../infrastructure/routes/aiEmbroidery";
 import { imageBufferToStitchGrid } from "../domain/stitch/patternConverter";
 import { stockingBodyDirective } from "../domain/stitch/naturalColorDirective";
+import { EMBROIDERY_CHART_BRIEF } from "../infrastructure/services/openaiImageService";
 import type { StitchCell } from "../domain/stitch/types";
 
 // ─── enrichAIPrompt ─────────────────────────────────────────────────────
@@ -129,12 +130,40 @@ describe("enrichAIPrompt", () => {
     expect(smallGrid).toBe(true);
     // The auto-pad gives the model concrete subject detail to work from.
     expect(prompt).toContain("soft brown fur");
-    expect(prompt).toContain("polished children's-book illustration style");
+    expect(prompt).toContain("polished vintage botanical field-guide chart style");
     // ...WITHOUT dropping any of the shape/style directives (padding is
     // prepended to the same comma-joined enriched prompt).
     expect(prompt).toContain("circular ornament bauble");
     expect(prompt).toContain("bold flat cartoon-sticker style");
     expect(prompt).toContain("vibrant, saturated, colorful illustration");
+  });
+  // ─── Face features are ANIMAL-ONLY (owner 2026-12-10) ───────────────────
+  // Owner's repro: preset 5x5 Frame, prompt "apple", on a Bag Charm → "an
+  // apple with a face on it, like a cartoon". The small-grid sentence asked
+  // EVERY subject for "LARGE clearly-visible dark eyes and a dark nose".
+  it("never asks a NON-animal small-grid subject for eyes or a nose (owner 12-10)", () => {
+    const { prompt, smallGrid } = enrichAIPrompt("apple", "ornament", {
+      canvasWidth: 5,
+      canvasHeight: 5,
+    });
+    expect(smallGrid).toBe(true);
+    expect(prompt).not.toContain("dark eyes");
+    expect(prompt).not.toContain("dark nose");
+    expect(prompt).not.toContain("cartoon-sticker");
+    expect(prompt).toContain("no face, no eyes, no mouth");
+    // An ANIMAL on the same small grid still gets its face — a teddy bear
+    // without eyes is the 09-11 blob regression.
+    const bear = enrichAIPrompt("teddy bear", "ornament", { canvasWidth: 42, canvasHeight: 42 }).prompt;
+    expect(bear).toContain("dark eyes");
+  });
+  it("the default style is an embroidery-chart brief that forbids a face (owner 12-10)", () => {
+    expect(EMBROIDERY_CHART_BRIEF).toContain("flat solid colour blocks");
+    expect(EMBROIDERY_CHART_BRIEF).toContain("plain flat white background");
+    expect(EMBROIDERY_CHART_BRIEF).toContain("no gradients, no shading");
+    expect(EMBROIDERY_CHART_BRIEF).toContain("no face, no eyes, no mouth");
+    expect(EMBROIDERY_CHART_BRIEF).toContain("no cartoon character, no mascot, no anthropomorphic features");
+    // ...and it is not the painterly brief that let the model add a face.
+    expect(EMBROIDERY_CHART_BRIEF).not.toContain("soft painterly shading");
   });
   it("leaves descriptive prompts VERBATIM (no padding, no degradation)", () => {
     const { prompt } = enrichAIPrompt("teddy bear with a brown sweater", "ornament", {
@@ -142,7 +171,7 @@ describe("enrichAIPrompt", () => {
       canvasHeight: 42,
     });
     expect(prompt.startsWith("teddy bear with a brown sweater")).toBe(true);
-    expect(prompt).not.toContain("polished children's-book illustration style");
+    expect(prompt).not.toContain("polished vintage botanical field-guide chart style");
   });
   it("pads short prompts on ANY size grid, not just small grids", () => {
     const big = enrichAIPrompt("teddy bear", "stocking", {
@@ -150,15 +179,15 @@ describe("enrichAIPrompt", () => {
       canvasHeight: 238,
     });
     expect(big.smallGrid).toBe(false);
-    expect(big.prompt).toContain("polished children's-book illustration style");
+    expect(big.prompt).toContain("polished vintage botanical field-guide chart style");
   });
   it("does NOT pad scene prompts and never double-pads (idempotent)", () => {
     const scene = enrichAIPrompt("sunset beach scene", "ornament");
-    expect(scene.prompt).not.toContain("polished children's-book illustration style");
+    expect(scene.prompt).not.toContain("polished vintage botanical field-guide chart style");
     const first = enrichAIPrompt("teddy bear", "ornament", { canvasWidth: 42, canvasHeight: 42 }).prompt;
     const second = enrichAIPrompt(first, "ornament", { canvasWidth: 42, canvasHeight: 42 }).prompt;
     // Exactly ONE pad, even when the enriched (already-padded) prompt is fed back in.
-    expect(second.split("polished children's-book illustration style").length - 1).toBe(1);
+    expect(second.split("polished vintage botanical field-guide chart style").length - 1).toBe(1);
   });
   it("heuristic: bare subjects are under-specified; described/scene ones are not", () => {
     expect(isUnderSpecifiedPrompt("teddy bear")).toBe(true);
@@ -311,7 +340,11 @@ describe("enrichAIPrompt", () => {
     // Pillow clip + flat style still arrive (shape + small-grid guidance are
     // orthogonal to the animal-only roundness directive).
     expect(prompt).toContain("clipped to a ROUNDED SQUARE silhouette");
-    expect(prompt).toContain("bold flat cartoon-sticker style");
+    // Owner 2026-12-10: a NON-animal subject gets the flat chart treatment,
+    // never the cartoon-sticker face wording ("an apple with a face on it").
+    expect(prompt).toContain("bold flat embroidery-chart style");
+    expect(prompt).not.toContain("dark eyes");
+    expect(prompt).not.toContain("cartoon-sticker");
   });
   it("small-grid NON-ANIMAL 42x42 snowflake gets flat style but no head wording", () => {
     const { prompt, smallGrid } = enrichAIPrompt("white snowflake", undefined, {
@@ -1412,7 +1445,7 @@ describe("padUnderSpecifiedPrompt lexicon", () => {
       const padded = padUnderSpecifiedPrompt(prompt);
       expect(padded.startsWith(prompt)).toBe(true);
       expect(padded).toContain(marker);
-      expect(padded).toContain("polished children's-book illustration style");
+      expect(padded).toContain("polished vintage botanical field-guide chart style");
     }
   });
   it("lexicon: wrong-case + color+noun merge; unknown short prompts get generic fallback; descriptive stays verbatim", () => {
