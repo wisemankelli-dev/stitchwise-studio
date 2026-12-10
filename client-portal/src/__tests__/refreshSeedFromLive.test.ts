@@ -51,17 +51,40 @@ function run(args: string[], env: Record<string, string> = {}): Promise<RunResul
 }
 
 /** A minimal but real SQLite DB with the tables the app needs. */
-function makeDb(path: string, opts: { users?: number; purchases?: number; collage?: number } = {}) {
-  const { users = 1, purchases = 0, collage = 0 } = opts;
+function makeDb(
+  path: string,
+  opts: {
+    users?: number;
+    purchases?: number;
+    collage?: number;
+    projects?: number;
+    quilt?: number;
+    showcase?: number;
+    listing?: number;
+    inquiry?: number;
+  } = {},
+) {
+  const { users = 1, purchases = 0, collage = 0, projects = 0, quilt = 0, showcase = 0, listing = 0, inquiry = 0 } = opts;
+  const rows = (table: string, prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `INSERT INTO ${table} VALUES ('${prefix}${i}');`);
   const sql = [
     'CREATE TABLE User (id TEXT PRIMARY KEY);',
     'CREATE TABLE EmbroideryPattern (id TEXT PRIMARY KEY);',
     'CREATE TABLE Project (id TEXT PRIMARY KEY);',
     'CREATE TABLE PatternPurchase (id TEXT PRIMARY KEY);',
     'CREATE TABLE CollageProject (id TEXT PRIMARY KEY);',
-    ...Array.from({ length: users }, (_, i) => `INSERT INTO User VALUES ('u${i}');`),
-    ...Array.from({ length: purchases }, (_, i) => `INSERT INTO PatternPurchase VALUES ('p${i}');`),
-    ...Array.from({ length: collage }, (_, i) => `INSERT INTO CollageProject VALUES ('c${i}');`),
+    'CREATE TABLE QuiltBlockProject (id TEXT PRIMARY KEY);',
+    'CREATE TABLE ShowcasePhoto (id TEXT PRIMARY KEY);',
+    'CREATE TABLE MarketplaceListing (id TEXT PRIMARY KEY);',
+    'CREATE TABLE ProjectInquiry (id TEXT PRIMARY KEY);',
+    ...rows('User', 'u', users),
+    ...rows('PatternPurchase', 'p', purchases),
+    ...rows('CollageProject', 'c', collage),
+    ...rows('Project', 'pr', projects),
+    ...rows('QuiltBlockProject', 'q', quilt),
+    ...rows('ShowcasePhoto', 's', showcase),
+    ...rows('MarketplaceListing', 'm', listing),
+    ...rows('ProjectInquiry', 'i', inquiry),
   ].join('\n');
   const r = spawnSync('sqlite3', [path, sql], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`sqlite3 failed: ${r.stderr}`);
@@ -234,6 +257,46 @@ describe('refresh-seed-from-live.sh full run', () => {
     expect(r.stderr).toContain('SHRINK');
     expect(r.stderr).toContain('PatternPurchase');
     expect(sha(readFileSync(seedPath))).toBe(sha(original));
+  });
+
+  it('refuses a stale live DB that would drop saved Designer patterns (Project)', async () => {
+    // Gap 110: Project is the owner's saved Designer patterns. A live DB that
+    // would take them from 5 to 0 must be refused, not baked into the seed.
+    const original = gzipSync(makeDb(join(work, 'old.db'), { users: 1, projects: 5 }));
+    writeFileSync(seedPath, original);
+    const url = await serve(200, makeDb(join(work, 'live.db'), { users: 1, projects: 0 }));
+
+    const r = await run(['--url', url, '--out', seedPath]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('SHRINK');
+    expect(r.stderr).toContain('Project(5->0)');
+    expect(sha(readFileSync(seedPath))).toBe(sha(original));
+  });
+
+  it('refuses a shrink in every table that holds user content', async () => {
+    const cases: Array<
+      [string, { collage?: number; quilt?: number; showcase?: number; listing?: number; inquiry?: number }]
+    > = [
+      ['CollageProject', { collage: 1 }],
+      ['QuiltBlockProject', { quilt: 1 }],
+      ['ShowcasePhoto', { showcase: 1 }],
+      ['MarketplaceListing', { listing: 1 }],
+      ['ProjectInquiry', { inquiry: 1 }],
+    ];
+    for (const [table, held] of cases) {
+      const original = gzipSync(makeDb(join(work, `old-${table}.db`), { users: 1, ...held }));
+      writeFileSync(seedPath, original);
+      const url = await serve(200, makeDb(join(work, `live-${table}.db`), { users: 1 }));
+
+      const r = await run(['--url', url, '--out', seedPath]);
+      expect(r.status, `${table} shrink must be refused`).toBe(1);
+      expect(r.stderr, `${table} must be named in the refusal`).toContain(`${table}(1->0)`);
+      expect(sha(readFileSync(seedPath))).toBe(sha(original));
+
+      const s = server;
+      server = null;
+      await new Promise<void>((done) => s!.close(() => done()));
+    }
   });
 
   it('honours ALLOW_SEED_SHRINK=1 when the shrink is intended', async () => {
