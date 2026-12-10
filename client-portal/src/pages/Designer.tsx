@@ -972,6 +972,24 @@ export function fitZoomFor(cols: number, rows: number, availW: number, availH: n
   return Math.min(1, Math.max(0.15, Math.min(availW / (cols * 12), availH / (rows * 12)) * 0.95));
 }
 
+/**
+ * The part of the phone canvas stage a user can actually SEE.
+ *
+ * The bottom sheet is `fixed` to the viewport bottom and lies OVER the stage
+ * (up to 62dvh), so the stage's own `clientHeight` includes an area nobody can
+ * look at. Fitting a loaded pattern to that height left the bottom two-thirds
+ * of it under the sheet (owner bug 12-10: "new bag charm save. Cut off half the
+ * pattern."). The visible strip runs from the stage's top edge down to the
+ * sheet's top edge — or to the stage's bottom edge when no sheet is open.
+ */
+export function visibleStageFor(
+  stage: { top: number; bottom: number; width: number },
+  sheetTop: number | null,
+): { width: number; height: number } {
+  const bottom = sheetTop === null ? stage.bottom : Math.min(stage.bottom, sheetTop);
+  return { width: stage.width, height: Math.max(0, bottom - stage.top) };
+}
+
 /** Distance from point (px,py) to line segment (x1,y1)-(x2,y2) */
 function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1, dy = y2 - y1;
@@ -1540,6 +1558,27 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
   // generates, so the allowance line above Generate stays true.
   const basicOptions = basicOptionsFor(activeMask);
 
+  /**
+   * Zoom that frames a cols×rows grid in the strip of the phone stage the
+   * bottom sheet does NOT cover. The sheet is fixed over the stage, so
+   * `clientHeight` measures area the user cannot see — fitting to it hid the
+   * bottom two-thirds of a loaded charm pattern (owner bug 12-10: "new bag
+   * charm save. Cut off half the pattern."). Returns null when the stage has
+   * not been laid out yet, so callers never fit against a 0×0 box.
+   */
+  const fitZoomToVisibleStage = useCallback((cols: number, rows: number): number | null => {
+    const el = canvasRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    const sheetEl = document.querySelector('[data-testid="phone-bottom-sheet"]');
+    const { width, height } = visibleStageFor(
+      { top: rect.top, bottom: rect.bottom, width: rect.width },
+      sheetEl ? sheetEl.getBoundingClientRect().top : null,
+    );
+    if (width < 60 || height < 60) return null;
+    return fitZoomFor(cols, rows, Math.max(120, width - 16), Math.max(120, height - 16));
+  }, []);
+
   // Keep the whole canvas visible when the panel resizes (owner report 08-17:
   // shrinking the window after picking the Stocking cut the toe off). Only ever
   // zooms OUT, and only when the canvas would overflow the panel — deliberate
@@ -1593,17 +1632,16 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
   }, [gridWidth, gridHeight]);
 
   // Phone: open framed. The stage is the only space there is, so a fresh
-  // canvas, a new preset and a resize all re-fit instead of leaving the user
-  // staring at a corner of an oversized grid.
+  // canvas, a new preset, a loaded pattern and a resize all re-fit instead of
+  // leaving the user staring at a corner of an oversized grid. The fit is to
+  // the VISIBLE strip, not the stage's full height: the bottom sheet covers
+  // the lower part of the stage, and the sheet's own size changes the strip
+  // whenever it opens or closes.
   useEffect(() => {
     if (isDesktop) return;
-    const el = canvasRef.current;
-    if (!el) return;
-    const w = el.clientWidth;
-    const h = el.clientHeight;
-    if (w < 60 || h < 60) return;
-    setZoom(fitZoomFor(gridWidth, gridHeight, Math.max(120, w - 16), Math.max(120, h - 16)));
-  }, [isDesktop, gridWidth, gridHeight, fabricCount]);
+    const z = fitZoomToVisibleStage(gridWidth, gridHeight);
+    if (z !== null) setZoom(z);
+  }, [isDesktop, gridWidth, gridHeight, fabricCount, phoneSheet, fitZoomToVisibleStage]);
 
   // Fetch the saved-pattern list when the phone More menu opens (the desktop
   // Load dropdown does this on click; the phone menu has no dropdown).
@@ -2276,16 +2314,12 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
       setGrid(restored);
       setGridStitchTypes(restoredTypes);
       clearHistory(); // loading a saved pattern is a fresh baseline
-      // Show the whole loaded design in the panel (e.g. a granted stocking/trout)
-      const el = canvasRef.current;
-      if (el) {
-        setZoom(fitZoomFor(
-          width,
-          height,
-          Math.max(120, el.clientWidth - 48),
-          Math.max(120, el.clientHeight - 48),
-        ));
-      }
+      // Show the whole loaded design in the panel (e.g. a granted stocking/trout).
+      // On a phone this fits the strip ABOVE the sheet — the sheet covers the
+      // bottom two-thirds of the stage, and fitting to the stage's full height
+      // put most of a 54×54 charm under it (owner bug 12-10).
+      const z = fitZoomToVisibleStage(width, height);
+      if (z !== null) setZoom(z);
       setPatternName(p.name);
       // b133/b137: remember which saved pattern this design came from so a
       // later "generate" re-converts ITS saved source image (deterministic
