@@ -5,8 +5,8 @@
  * Stripe holds the account because the site had no refund, terms, privacy or
  * contact page. The copy is owner-approved and must not be reworded, and the
  * pages must be readable WITHOUT an account (a payment reviewer is not signed
- * in). Every public page carries one small line — "Refunds · Terms · Privacy ·
- * Contact" — so the pages are always one click away.
+ * in). Every public page carries one small line — "Trial & refunds · Terms ·
+ * Privacy · Contact" — so the pages are always one click away.
  *
  * This test fails the build if:
  *   - any of the four pages stops existing, stops being routed, or starts
@@ -72,7 +72,12 @@ describe('footer policy line', () => {
     renderAt(<PolicyLinks />);
     const nav = screen.getByRole('navigation', { name: 'Site policies' });
     const links = Array.from(nav.querySelectorAll('a'));
-    expect(links.map((a) => a.textContent)).toEqual(['Refunds', 'Terms', 'Privacy', 'Contact']);
+    expect(links.map((a) => a.textContent)).toEqual([
+      'Trial & refunds',
+      'Terms',
+      'Privacy',
+      'Contact',
+    ]);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/refunds',
       '/terms',
@@ -95,16 +100,21 @@ describe('footer policy line', () => {
 });
 
 describe('owner-approved copy', () => {
-  it('Refunds: 7 days, and you keep the file', () => {
+  it('Trial & refunds: the trial wording, and no money-back promise', () => {
     renderAt(<Refunds />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Refunds');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Trial & refunds');
     expect(
-      screen.getByText('Digital patterns — 7 days, and you keep the file.'),
+      screen.getByText('Free to start — and no money-back guarantee.'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/reply within 7 days of buying it and we'll refund you in full/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/You keep the pattern\./)).toBeInTheDocument();
+    expect(screen.getByText('Trials.')).toBeInTheDocument();
+    expect(screen.getByText(/not charged until the trial ends/i)).toBeInTheDocument();
+    expect(screen.getByText(/there is no money-back guarantee/i)).toBeInTheDocument();
+    // The one narrow promise the pattern sales keep.
+    expect(screen.getByText(/we fix it or refund it/i)).toBeInTheDocument();
+    // The retired promise must be gone from the page.
+    expect(screen.queryByText(/reply within 7 days of buying it/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/you keep the pattern/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/7 days, and you keep the file/i)).not.toBeInTheDocument();
   });
 
   it('Terms: what we sell, receiving a pattern, allowances', () => {

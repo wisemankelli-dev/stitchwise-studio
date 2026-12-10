@@ -48,6 +48,19 @@ export const withPrefilledEmail = (paymentUrl: string, email?: string | null): s
 };
 
 /**
+ * The consent line a buyer must tick before a paid checkout can open.
+ *
+ * Owner decision 2026-12-08: "I want a 7 day trial. No refund guarantee." In the
+ * UK and EU a consumer has a 14-day right to cancel a distance purchase; for a
+ * subscription supplied immediately that right is lost ONLY where the buyer gives
+ * express consent to immediate supply and acknowledges the right is lost. Without
+ * this line "no refunds" is not enforceable and a chargeback wins by default.
+ * It is unticked by default and never pre-checked.
+ */
+export const CHECKOUT_CONSENT =
+  'I want my plan to start now and I understand that once the trial ends and my subscription begins, the 14-day right to cancel no longer applies.';
+
+/**
  * Every feature line here must be something the app does TODAY. Removed in b145
  * because no code existed behind them: machine exports (.DST/.PES/.EXP), live
  * collaborative workshops, priority AI speeds, the bulk image-to-stitch queue,
@@ -147,6 +160,11 @@ export const Pricing: React.FC = () => {
   const plans = PRICING_PLANS;
   // Rank 0 means a free visitor: signed out, or on Hobbyist. Nothing is hidden.
   const currentRank = tierRank(currentTier);
+  // Which plan cards have had the checkout consent ticked. Empty = unticked, so
+  // every paid button starts locked. Owner 12-08: no refund guarantee, so the
+  // consent has to be given before the checkout opens.
+  const [consentGiven, setConsentGiven] = useState<Record<string, boolean>>({});
+  const [consentNudge, setConsentNudge] = useState<string | null>(null);
 
   return (
     <div className="bg-floral-soft min-h-screen py-16 px-6 lg:px-8">
@@ -181,7 +199,8 @@ export const Pricing: React.FC = () => {
             <p className="mt-2 pl-6 text-xs leading-relaxed text-slate-600">
               The free Hobbyist plan stays free: 2 pattern generations a day (10/month), plus the Pattern Designer,
               Collage Studio and Quilt Block tools. Pro Crafter and Design Studio are billed monthly by card through
-              Stripe — use the same email at checkout that you log in with, and full refunds are available for 7 days.
+              Stripe — use the same email at checkout that you log in with. Free to start: you can cancel a paid plan
+              at any time.
             </p>
           </div>
 
@@ -244,6 +263,24 @@ export const Pricing: React.FC = () => {
                 </div>
 
                 <div className="mt-8 pt-6 border-t border-slate-50">
+                  {/* The consent line sits directly above the pay button, unticked,
+                      and the button does not open a checkout until it is ticked. */}
+                  {plan.priceMonthlyCents > 0 && !isCurrentPlan && !isIncludedInPlan && (
+                    <label className="mb-3 flex items-start gap-2 text-left text-[10px] leading-relaxed text-slate-500">
+                      <input
+                        type="checkbox"
+                        data-checkout-consent={plan.id}
+                        checked={consentGiven[plan.id] === true}
+                        onChange={(e) => {
+                          const ticked = e.target.checked;
+                          setConsentGiven((prev) => ({ ...prev, [plan.id]: ticked }));
+                          if (ticked) setConsentNudge(null);
+                        }}
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-blush-500"
+                      />
+                      <span>{CHECKOUT_CONSENT}</span>
+                    </label>
+                  )}
                   {isCurrentPlan ? (
                     <div
                       data-plan-state="current"
@@ -268,12 +305,24 @@ export const Pricing: React.FC = () => {
                     </div>
                   ) : plan.paymentUrl ? (
                     /* Opens this tier's Stripe hosted payment link (monthly, recurring).
-                       Signed in, the buyer's email is prefilled at checkout. */
+                       Signed in, the buyer's email is prefilled at checkout. The link
+                       is inert until the consent line above it is ticked. */
                     <a
                       href={withPrefilledEmail(plan.paymentUrl, buyerEmail)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 px-4 rounded-xl text-xs font-bold bg-blush-500 text-white shadow-sm hover:bg-blush-600 flex items-center justify-center gap-1.5 transition-colors"
+                      aria-disabled={consentGiven[plan.id] !== true}
+                      onClick={(e) => {
+                        if (consentGiven[plan.id] !== true) {
+                          e.preventDefault();
+                          setConsentNudge(plan.id);
+                        }
+                      }}
+                      className={`w-full py-3 px-4 rounded-xl text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition-colors ${
+                        consentGiven[plan.id] === true
+                          ? 'bg-blush-500 text-white hover:bg-blush-600'
+                          : 'bg-blush-300 text-white cursor-not-allowed'
+                      }`}
                     >
                       {plan.ctaText}
                     </a>
@@ -285,7 +334,12 @@ export const Pricing: React.FC = () => {
                   )}
                   {plan.priceMonthlyCents > 0 && !isIncludedInPlan && (
                     <p className="mt-2 text-[10px] text-center text-slate-400 font-semibold">
-                      Billed monthly · cancel any time · 7-day full refund
+                      Billed monthly · cancel any time
+                    </p>
+                  )}
+                  {consentNudge === plan.id && consentGiven[plan.id] !== true && (
+                    <p role="alert" className="mt-1 text-[10px] text-center font-semibold text-blush-700">
+                      Tick the box above to continue to checkout.
                     </p>
                   )}
                 </div>
@@ -368,7 +422,8 @@ export const Pricing: React.FC = () => {
             <p className="text-xs text-slate-500 leading-relaxed">
               There are no binding contracts: every paid plan is billed monthly through Stripe and you can cancel
               whenever you like by replying to your Stripe receipt, and access stays active until the end of the
-              period you have paid for. Every purchase also carries a 7-day full refund.
+              period you have paid for. Patterns you buy from the Pattern Library are one-off purchases: if a
+              pattern doesn&apos;t arrive, or isn&apos;t the pattern you paid for, we fix it or refund it.
             </p>
           </div>
 

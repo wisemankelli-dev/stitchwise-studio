@@ -21,6 +21,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Pricing, PRICING_PLANS, tierRank } from '../pages/Pricing';
+import { AuthProvider } from '../contexts/AuthContext';
 
 const PRO_URL = PRICING_PLANS.find((p) => p.id === 'Pro Crafter')!.paymentUrl!;
 const STUDIO_URL = PRICING_PLANS.find((p) => p.id === 'Design Studio')!.paymentUrl!;
@@ -46,7 +47,9 @@ function stubTier(tier: string) {
 function renderPricing() {
   return render(
     <MemoryRouter>
-      <Pricing />
+      <AuthProvider>
+        <Pricing />
+      </AuthProvider>
     </MemoryRouter>,
   );
 }

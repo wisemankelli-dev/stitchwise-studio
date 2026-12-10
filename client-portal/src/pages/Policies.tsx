@@ -5,7 +5,10 @@ import { PolicyLinks } from '../components/PolicyLinks';
 /**
  * Public policy pages: /refunds, /terms, /privacy, /contact.
  *
- * Copy is owner-approved and must stay verbatim (source of truth:
+ * Copy is owner-decided and must stay verbatim (source of truth:
+ * /home/team/shared/trial/TRIAL-SPEC.md for the /refunds page, which the owner
+ * retitled "Trial & refunds" on 2026-12-08 when she replaced the 7-day money-back
+ * promise with the trial; the other pages come from
  * /home/team/shared/site-policies/POLICY-COPY.md). These pages are public — they
  * are NOT behind ProtectedRoute, so anyone (including a payment reviewer who is
  * not signed in) can read them. `__tests__/policyPages.test.tsx` pins the copy,
@@ -49,22 +52,32 @@ const Section: React.FC<SectionProps> = ({ lead, children }) => (
 );
 
 export const Refunds: React.FC = () => (
-  <PolicyLayout title="Refunds">
-    <h2 className="text-lg font-bold text-slate-800">Digital patterns — 7 days, and you keep the file.</h2>
-    <Section>
-      If a pattern isn&apos;t what you expected, reply within 7 days of buying it and we&apos;ll refund you in
-      full. You keep the pattern.
+  <PolicyLayout title="Trial & refunds">
+    <h2 className="text-lg font-bold text-slate-800">Free to start — and no money-back guarantee.</h2>
+    <Section lead="Starting a plan.">
+      You can use StitchWise Studio free: the Hobbyist plan costs nothing, with 2 generations a day and 10 a
+      month. Pro Crafter and Design Studio are paid plans, billed monthly by card through Stripe.
     </Section>
-    <Section>
-      Patterns are delivered to your account — nothing is posted or emailed. If a pattern you paid for never
-      appears in your account, tell us and we will either fix the delivery or refund you.
+    <Section lead="Trials.">
+      Where a paid plan&apos;s checkout offers a free trial, your card is collected at checkout and is not
+      charged until the trial ends — cancel before it ends and you are never charged. Where a checkout does
+      not offer a trial, the first payment is taken at checkout.
+    </Section>
+    <Section lead="Cancelling, and refunds on a paid month.">
+      You can cancel at any time. Cancelling stops the next payment, and the month you have already paid for
+      runs to its end. Once a month has been charged we do not refund it — there is no money-back guarantee.
+    </Section>
+    <Section lead="Patterns.">
+      Patterns from the Pattern Library are one-off purchases, and a trial does not apply to them. Patterns are
+      delivered to your account — nothing is posted or emailed. If a pattern doesn&apos;t arrive, or isn&apos;t
+      the pattern you paid for, we fix it or refund it.
     </Section>
     <Section>
       Refunds go back to the card you paid with through Stripe; how quickly it shows on your statement depends
       on your bank.
     </Section>
     <Section>
-      To ask for a refund, email us at the address on the{' '}
+      To reach us about a pattern, email us at the address on the{' '}
       <a href="#/contact" className="text-blush-600 hover:text-blush-700 underline">
         Contact page
       </a>{' '}
