@@ -100,6 +100,46 @@ export async function recordPendingSubscription(
   `;
 }
 
+/**
+ * Drops a held purchase whose subscription has ended — a trial cancelled
+ * before the buyer ever created an account.
+ *
+ * Without this the hold outlives the subscription: the cancelled trial is
+ * applied on the first signup or login with that email, and the account keeps
+ * PRO for nothing. Matched on the subscription id, which is what the hold was
+ * recorded with; the customer id is only a fallback for an event that carries
+ * no subscription id.
+ *
+ * Never throws: a failure here must not make Stripe retry the cancellation.
+ */
+export async function clearPendingSubscriptionForEndedSubscription(
+  prisma: PrismaClient,
+  ended: { subscriptionId?: string; customerId?: string },
+): Promise<number> {
+  try {
+    await ensurePendingSubscriptionTable(prisma);
+    if (ended.subscriptionId) {
+      return await prisma.$executeRaw`
+        DELETE FROM "PendingSubscriptionPurchase" WHERE "subscriptionId" = ${ended.subscriptionId}
+      `;
+    }
+    if (ended.customerId) {
+      return await prisma.$executeRaw`
+        DELETE FROM "PendingSubscriptionPurchase" WHERE "customerId" = ${ended.customerId}
+      `;
+    }
+    return 0;
+  } catch (err) {
+    console.error({
+      event: "pending_subscription_clear_failed",
+      subscriptionId: ended.subscriptionId,
+      customerId: ended.customerId,
+      error: String(err),
+    });
+    return 0;
+  }
+}
+
 export async function findPendingSubscription(
   prisma: PrismaClient,
   email: string,
