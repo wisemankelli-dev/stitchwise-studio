@@ -59,9 +59,9 @@ export const Refunds: React.FC = () => (
       month. Pro Crafter and Design Studio are paid plans, billed monthly by card through Stripe.
     </Section>
     <Section lead="Trials.">
-      Where a paid plan&apos;s checkout offers a free trial, your card is collected at checkout and is not
-      charged until the trial ends — cancel before it ends and you are never charged. Where a checkout does
-      not offer a trial, the first payment is taken at checkout.
+      Both paid plans start with 7 days free. Your card is collected at checkout and is not charged until day
+      8 — cancel before the trial ends and you are never charged. Cancel after the trial and the month you
+      have paid for runs to its end; the next payment is stopped.
     </Section>
     <Section lead="Cancelling, and refunds on a paid month.">
       You can cancel at any time. Cancelling stops the next payment, and the month you have already paid for

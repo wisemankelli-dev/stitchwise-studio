@@ -69,7 +69,7 @@ describe('pricing page — checkout consent', () => {
     expect(consentBox(container, 'Design Studio').checked).toBe(false);
   });
 
-  it('promises no refund on the page', async () => {
+  it('sells the 7-day trial and promises no refund on the page', async () => {
     const { container } = renderPricing();
 
     await waitFor(() => {
@@ -80,8 +80,9 @@ describe('pricing page — checkout consent', () => {
     expect(text).not.toMatch(/full refund/i);
     expect(text).not.toMatch(/7-day/i);
     expect(text).not.toMatch(/money-back/i);
-    // Safe until the trial is live at checkout.
-    expect(text).toContain('Free to start');
+    // The trial is live on both Stripe payment links (12-10), so the page sells it.
+    expect(text).toContain('7 days free, then billed monthly · cancel any time');
+    expect(text).toContain('not charged until day 8');
   });
 
   it('will not open a checkout until the consent is ticked', async () => {

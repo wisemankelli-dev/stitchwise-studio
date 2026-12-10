@@ -183,7 +183,9 @@ export const Pricing: React.FC = () => {
             Every crafter&apos;s dream is to bring their thoughts to life. Select the tier that matches your passion, from a free starter plan to more pattern generations every month.
           </p>
           <p className="mt-3 text-xs font-semibold text-slate-500">
-            All plans are billed monthly at the price shown. Annual billing is not available yet.
+            Both paid plans start with 7 days free: your card is collected at checkout and not charged until
+            day 8. Cancel before the trial ends and you are never charged. After that they are billed monthly
+            at the price shown. Annual billing is not available yet.
           </p>
 
           {/*
@@ -194,13 +196,13 @@ export const Pricing: React.FC = () => {
           <div className="mt-8 mx-auto max-w-2xl rounded-2xl border border-blush-200 bg-white px-5 py-4 text-left shadow-sm">
             <p className="flex items-start gap-2 text-xs font-bold text-blush-800">
               <ShieldCheck className="h-4 w-4 text-blush-500 shrink-0 mt-0.5" />
-              <span>Paid plans are open — card billing is on, and Stripe takes the payment.</span>
+              <span>Both paid plans start with 7 days free — card billing is on, and Stripe takes the payment.</span>
             </p>
             <p className="mt-2 pl-6 text-xs leading-relaxed text-slate-600">
               The free Hobbyist plan stays free: 2 pattern generations a day (10/month), plus the Pattern Designer,
               Collage Studio and Quilt Block tools. Pro Crafter and Design Studio are billed monthly by card through
-              Stripe — use the same email at checkout that you log in with. Free to start: you can cancel a paid plan
-              at any time.
+              Stripe — use the same email at checkout that you log in with. Both paid plans start with 7 days free,
+              and your card is not charged until day 8: cancel before the trial ends and you are never charged.
             </p>
           </div>
 
@@ -334,7 +336,7 @@ export const Pricing: React.FC = () => {
                   )}
                   {plan.priceMonthlyCents > 0 && !isIncludedInPlan && (
                     <p className="mt-2 text-[10px] text-center text-slate-400 font-semibold">
-                      Billed monthly · cancel any time
+                      7 days free, then billed monthly · cancel any time
                     </p>
                   )}
                   {consentNudge === plan.id && consentGiven[plan.id] !== true && (
@@ -420,10 +422,12 @@ export const Pricing: React.FC = () => {
           <div className="bg-white rounded-2xl p-6 border border-blush-100 shadow-sm space-y-2">
             <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Can I switch plans or cancel at any time?</h4>
             <p className="text-xs text-slate-500 leading-relaxed">
-              There are no binding contracts: every paid plan is billed monthly through Stripe and you can cancel
-              whenever you like by replying to your Stripe receipt, and access stays active until the end of the
-              period you have paid for. Patterns you buy from the Pattern Library are one-off purchases: if a
-              pattern doesn&apos;t arrive, or isn&apos;t the pattern you paid for, we fix it or refund it.
+              There are no binding contracts: every paid plan starts with 7 days free, and your card is not
+              charged until day 8 — cancel before the trial ends and you are never charged. After that it is
+              billed monthly through Stripe and you can cancel whenever you like by replying to your Stripe
+              receipt, and access stays active until the end of the period you have paid for. Patterns you buy
+              from the Pattern Library are one-off purchases: if a pattern doesn&apos;t arrive, or isn&apos;t the
+              pattern you paid for, we fix it or refund it.
             </p>
           </div>
 

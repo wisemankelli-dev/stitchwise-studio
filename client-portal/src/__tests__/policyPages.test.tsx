@@ -107,7 +107,11 @@ describe('owner-approved copy', () => {
       screen.getByText('Free to start — and no money-back guarantee.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Trials.')).toBeInTheDocument();
-    expect(screen.getByText(/not charged until the trial ends/i)).toBeInTheDocument();
+    // The trial is live on both Stripe payment links (12-10), so the paragraph
+    // states it outright instead of "where a checkout offers a free trial".
+    expect(screen.getByText(/start with 7 days free/i)).toBeInTheDocument();
+    expect(screen.getByText(/not charged until day 8/i)).toBeInTheDocument();
+    expect(screen.queryByText(/where a checkout offers/i)).not.toBeInTheDocument();
     expect(screen.getByText(/there is no money-back guarantee/i)).toBeInTheDocument();
     // The one narrow promise the pattern sales keep.
     expect(screen.getByText(/we fix it or refund it/i)).toBeInTheDocument();
