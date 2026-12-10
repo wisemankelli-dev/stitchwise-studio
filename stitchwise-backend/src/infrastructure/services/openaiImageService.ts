@@ -65,6 +65,18 @@ export const EMBROIDERY_CHART_BRIEF = [
   "no text, no watermark, no signature, no frame",
 ].join(", ");
 
+/**
+ * The prompt text that actually reaches the model.
+ *
+ * A `styleHints` string (see services/patternStyle.ts for the Designer's style
+ * chips) REPLACES the default style block, so it must carry the whole brief
+ * itself. With no hints the output is exactly the prompt + the embroidery-chart
+ * brief — byte-for-byte what this service has always sent.
+ */
+export function buildImagePrompt(prompt: string, styleHints?: string): string {
+  return styleHints ? `${prompt}, ${styleHints}` : `${prompt}, ${EMBROIDERY_CHART_BRIEF}`;
+}
+
 /** Minimal Gemini generateContent response shape — only the fields this service reads. */
 interface GeminiGenerateContentResponse {
   candidates?: Array<{
@@ -85,10 +97,7 @@ export async function generateImageWithGemini(
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const model = premium ? GEMINI_PREMIUM_MODEL : GEMINI_IMAGE_MODEL;
-  const defaultStyle = EMBROIDERY_CHART_BRIEF;
-  const enhancedPrompt = styleHints
-    ? `${prompt}, ${styleHints}`
-    : `${prompt}, ${defaultStyle}`;
+  const enhancedPrompt = buildImagePrompt(prompt, styleHints);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   let lastError: string | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {

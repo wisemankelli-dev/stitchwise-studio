@@ -8,6 +8,19 @@ export interface BasicOptionChip {
   prompt: string;
 }
 
+/**
+ * The optional style chips (owner 12-10: "Style picker would be great").
+ * Selecting one adds a style sentence to the art prompt; the embroidery-chart
+ * brief (flat colour blocks, no face, no cartoon) always still applies. No chip
+ * selected = exactly the prompt a customer got before the chips existed.
+ */
+export const PATTERN_STYLES: { key: string; label: string }[] = [
+  { key: 'botanical', label: 'Botanical' },
+  { key: 'folk', label: 'Folk art' },
+  { key: 'geometric', label: 'Geometric' },
+  { key: 'outline', label: 'Outline' },
+];
+
 export interface MaskSteeringNote {
   below: boolean;
   title: string;
@@ -29,6 +42,10 @@ export interface AiPanelProps {
 
   prompt: string;
   onPromptChange: (value: string) => void;
+  /** The selected style chip, or null for none (today's plain prompt). */
+  style: string | null;
+  /** Tapping the selected chip deselects it. */
+  onSelectStyle: (key: string) => void;
   /** Asks first when the canvas already holds stitches. */
   onGenerate: () => void;
   /** Generate overwrites drawn work, so the Designer's confirm opens here. */
@@ -88,6 +105,8 @@ export const AiPanel: React.FC<AiPanelProps> = ({
   onApplyBasicOption,
   prompt,
   onPromptChange,
+  style,
+  onSelectStyle,
   onGenerate,
   pendingGenerate,
   onConfirmGenerate,
@@ -195,6 +214,39 @@ export const AiPanel: React.FC<AiPanelProps> = ({
             disabled={isGenerating}
             className="w-full h-12 rounded-lg border border-purple-200 text-base text-slate-700 px-3 bg-white focus:border-blush-500 focus:ring-blush-500"
           />
+        </div>
+
+        {/* Optional style chips (owner 12-10). Above Generate, below the
+            describe box. No chip selected is the default: the pattern is made
+            exactly as it is today. A tap toggles; the same chip again clears
+            it. One row at 390 px, wrapping to two if it must — the Create
+            button never leaves the screen. */}
+        <div data-testid="phone-style-row">
+          <p className="text-[11px] font-bold text-slate-600 mb-1.5">
+            Style <span className="font-normal text-slate-400">(optional)</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {PATTERN_STYLES.map((option) => {
+              const active = style === option.key;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  data-testid={`style-chip-${option.key}`}
+                  aria-pressed={active}
+                  onClick={() => onSelectStyle(option.key)}
+                  disabled={isGenerating}
+                  className={`min-h-[44px] rounded-lg border px-3 text-[11px] font-bold disabled:opacity-50 ${
+                    active
+                      ? 'bg-blush-50 border-blush-300 text-blush-700'
+                      : 'bg-white border-purple-200 text-slate-700'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* The allowance line, directly above Generate. */}

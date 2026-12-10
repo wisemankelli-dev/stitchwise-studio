@@ -96,6 +96,11 @@ export const TextToPatternSchema = z.object({
    *  source image deterministically (no new AI roll) with the product shape
    *  recovered from the pattern name + prompt. */
   patternId: z.string().uuid().optional(),
+  /** Optional style chip (12-10): "botanical" | "folk" | "geometric" |
+   *  "outline". Deliberately a free string, not an enum — an unknown value is
+   *  IGNORED by resolveStyleHints (plain prompt) rather than failing the
+   *  customer's generation. */
+  style: z.string().max(32).optional(),
 });
 
 export const ImageToPatternSchema = z.object({

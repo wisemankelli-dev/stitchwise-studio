@@ -22,6 +22,7 @@ import {
 } from "../../domain/ai/embroideryAI";
 import { CROSS_STITCH_SYMBOLS } from "../../domain/stitch/types";
 import { generateImageWithDallE } from "../services/openaiImageService";
+import { resolveStyleHints } from "../services/patternStyle";
 import {
   imageUrlToStitchGrid,
   imageBufferToStitchGrid,
@@ -1176,6 +1177,10 @@ export function createAIEmbroideryRouter(prisma?: PrismaClient): Router {
         }
 
         const { prompt, gridSize: rawGridSize, negativePrompt, fabricCount, desiredInches, premiumModel, canvasWidth, canvasHeight, aspectRatio: aspectRatioOpt, shape } = parsed.data;
+        // Style chip (12-10). Resolved ONCE, before the job starts, so every
+        // re-roll inside the job (the colour-hardened retry) keeps the same
+        // style. Absent/unknown → undefined → today's prompt, byte-for-byte.
+        const styleHints = resolveStyleHints(parsed.data.style);
         // ── Deterministic REGENERATE (owner b132 retest P0 4dfb1359) ──────────
         // When the client sends patternId (the Designer's generate clicked on a
         // design opened from the pattern library), re-convert that pattern's
@@ -1282,7 +1287,7 @@ export function createAIEmbroideryRouter(prisma?: PrismaClient): Router {
             event: "ai_prompt_sent",
             originalPrompt: prompt,
             finalPrompt,
-            enrichment: { sceneGuardApplied, shapeHintApplied, smallGrid, requestShape: shape, shape: effectiveShape, aspect, frame: isFrameCanvasResult, underSpecified },
+            enrichment: { sceneGuardApplied, shapeHintApplied, smallGrid, requestShape: shape, shape: effectiveShape, aspect, frame: isFrameCanvasResult, underSpecified, style: styleHints ? parsed.data.style : null },
           }));
           // Full conversion pipeline (image → grid → mask → halo → guards →
           // deterministic color rescue). Extracted so a MISSING-NAMED-COLOR
@@ -1290,7 +1295,7 @@ export function createAIEmbroideryRouter(prisma?: PrismaClient): Router {
           // saving a sweater-less design (owner 10-09 17:40Z charm verdict #2).
           const runConversion = async (promptToUse: string) => {
             // Gemini (sole provider) — aspect-aware art (tall for stocking).
-            const dalleResult = await generateImageWithDallE(promptToUse, undefined, userId, premium, aspect);
+            const dalleResult = await generateImageWithDallE(promptToUse, styleHints, userId, premium, aspect);
             if (!dalleResult?.buffer) {
               throw new Error("AI generation returned no image");
             }

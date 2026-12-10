@@ -964,6 +964,9 @@ class ApiClient {
       shape?: string;
       /** b133: saved pattern id → deterministic regenerate of its source image. */
       patternId?: string;
+      /** Optional style chip: 'botanical' | 'folk' | 'geometric' | 'outline'.
+       *  Omitted entirely when no chip is selected, so the prompt is unchanged. */
+      style?: string;
     }
   ): Promise<AIPatternResponse> {
     if (!this.isLiveBackend) {
