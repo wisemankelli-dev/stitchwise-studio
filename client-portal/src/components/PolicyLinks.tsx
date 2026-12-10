@@ -3,14 +3,16 @@ import { Link } from 'react-router-dom';
 /**
  * The site's policy links — one small line in the footer of every public page:
  *
- *     Refunds · Terms · Privacy · Contact
+ *     Trial & refunds · Terms · Privacy · Contact
  *
- * The pages themselves live in `pages/Policies.tsx` and are public (no
- * ProtectedRoute). `__tests__/policyPages.test.tsx` fails if a link, a page or a
- * route goes missing, or if the footer stops rendering this line.
+ * The `/refunds` route keeps its path (no existing link 404s); only the label
+ * changed, when the owner replaced the 7-day money-back promise with the trial
+ * (2026-12-08). The pages themselves live in `pages/Policies.tsx` and are public
+ * (no ProtectedRoute). `__tests__/policyPages.test.tsx` fails if a link, a page or
+ * a route goes missing, or if the footer stops rendering this line.
  */
 export const POLICY_LINKS = [
-  { label: 'Refunds', to: '/refunds' },
+  { label: 'Trial & refunds', to: '/refunds' },
   { label: 'Terms', to: '/terms' },
   { label: 'Privacy', to: '/privacy' },
   { label: 'Contact', to: '/contact' },
