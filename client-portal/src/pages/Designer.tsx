@@ -1395,6 +1395,8 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
 
   // AI pattern generation state (single-phase, handles both sync 200 and async 202)
   const [aiPrompt, setAiPrompt] = useState('');
+  // Optional style chip (owner 12-10). null = no chip = today's prompt exactly.
+  const [patternStyle, setPatternStyle] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   // Single-flight guard for Generate. It must be a REF, not the isGenerating
   // state: React state updates are async, so a double-click (or Enter racing a
@@ -2373,6 +2375,9 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
         canvasHeight: targetH,
         shape: aiShape,
         premiumModel: premiumModel && isStudioTier ? true : undefined,
+        // Style chip: only sent when one is selected, so an untouched
+        // sheet produces exactly the request it produced before.
+        style: patternStyle ?? undefined,
         // b133/b137: a design opened from the pattern library carries its pattern
         // id so "generate" on a saved design REGENERATES that design's saved
         // source image deterministically (no new AI subject) — backend re-converts
@@ -4247,6 +4252,8 @@ function parseDesignerDraft(raw: string | null): DesignerDraft | null {
               onApplyBasicOption={(option) => applyBasicOption(option, setAiPrompt)}
               prompt={aiPrompt}
               onPromptChange={setAiPrompt}
+              style={patternStyle}
+              onSelectStyle={(key) => setPatternStyle((prev) => (prev === key ? null : key))}
               onGenerate={requestGenerate}
               pendingGenerate={pendingGenerate}
               onConfirmGenerate={confirmGenerate}
