@@ -310,8 +310,12 @@ export const SUBJECT_RICH_DESCRIPTORS: Record<string, string> = {
   "sheep": "a fluffy white sheep with a round woolly body, a black face and legs, and gentle eyes",
 };
 /** Universal rich-detail tail appended to EVERY padded prompt. Its words
- * serve as the idempotency marker (a padded prompt is never padded twice). */
-export const RICHNESS_TAIL = ", polished children's-book illustration style, rich in character and detail";
+ * serve as the idempotency marker (a padded prompt is never padded twice).
+ * The aesthetic is a vintage botanical field-guide / folk-art chart — NOT a
+ * "children's-book" style "rich in character" (owner 2026-12-10: "rich in
+ * character" is an invitation to draw a character, and an "apple" came back
+ * as a cartoon apple with a face). */
+export const RICHNESS_TAIL = ", polished vintage botanical field-guide chart style, rich in colour and detail";
 /** Generic fallback for an under-specified prompt that is not in the lexicon. */
 export const GENERIC_RICHNESS_PHRASE = "soft detailed textures, rich colors, clear simple shapes";
 
@@ -399,7 +403,7 @@ export function shouldUseProceduralPattern(prompt: string): boolean {
  * for every shape and grid size.
  */
 export function padUnderSpecifiedPrompt(rawPrompt: string): string {
-  if (rawPrompt.includes("polished children's-book illustration style, rich in character and detail")) return rawPrompt;
+  if (rawPrompt.includes("polished vintage botanical field-guide chart style, rich in colour and detail")) return rawPrompt;
   const lexicon = lookupLexiconDescriptor(rawPrompt);
   if (lexicon) {
     // For color+noun prompts, the descriptor has already been recolored to
@@ -615,9 +619,23 @@ export function enrichAIPrompt(
   // blob, 3 dark cells). Rebalance: keep the flat style but REQUIRE a thick
   // dark outline + simple readable features + a large subject.
   if (smallGrid) {
-    enriched.push(
-      "bold flat cartoon-sticker style with big simple shapes and minimal shading, plus a THICK dark outline around the whole subject and simple readable features with LARGE clearly-visible dark eyes and a dark nose (for animals: a face with large dark button eyes, a dark nose, a muzzle, round ears, distinct head and body); the subject should fill most of the circle; no photo texture, no fine fur or fabric detail — the outline and features must stay visible at a very small stitch count",
-    );
+    // FACE FEATURES ARE ANIMAL-ONLY (owner 2026-12-10: prompt "apple" on a
+    // bag charm returned "an apple with a face on it, like a cartoon"). The
+    // old single sentence asked EVERY small-grid subject — apple, heart,
+    // flower, teapot — for "simple readable features with LARGE
+    // clearly-visible dark eyes and a dark nose", which is a direct
+    // instruction to draw a face on an object. Animals keep it (a teddy bear
+    // genuinely needs eyes); anything else gets the same flat/outline/legible
+    // treatment with no face, no eyes and no character at all.
+    if (isAnimal) {
+      enriched.push(
+        "bold flat cartoon-sticker style with big simple shapes and minimal shading, plus a THICK dark outline around the whole subject and simple readable features with LARGE clearly-visible dark eyes and a dark nose (for animals: a face with large dark button eyes, a dark nose, a muzzle, round ears, distinct head and body); the subject should fill most of the circle; no photo texture, no fine fur or fabric detail — the outline and features must stay visible at a very small stitch count",
+      );
+    } else {
+      enriched.push(
+        "bold flat embroidery-chart style: big simple solid colour blocks, a THICK dark outline around the whole subject, minimal shading, the subject fills most of the shape; no photo texture and no fine detail — the outline and the colour blocks must stay visible at a very small stitch count; no face, no eyes, no mouth, no smile, no cartoon character, no mascot, no anthropomorphic features, no cute personality — none of these unless the customer's words above ask for them",
+      );
+    }
     // Small-grid head roundness (owner 09-21 "bag charm update 2", 28×28):
     // Gemini draw variance produced a lopsided head — a single off-center ear
     // nub at row 2, flat banded top, asymmetric left/right sides — even though

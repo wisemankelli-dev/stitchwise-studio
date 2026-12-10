@@ -35,6 +35,36 @@ import { logAICall, getEstimatedCost } from "./aiCostLogger";
 const GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-image";
 const GEMINI_PREMIUM_MODEL = "gemini-3-pro-image";
 const GEMINI_IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || GEMINI_DEFAULT_MODEL;
+
+/**
+ * THE DEFAULT STYLE — an embroidery-chart brief, not an art brief.
+ *
+ * Owner 2026-12-10: prompt "apple" on a bag charm came back as "an apple with
+ * a face on it, like a cartoon". The previous block asked for "soft painterly
+ * shading and depth" and forbade NOTHING, so the model was free to invent
+ * eyes, a mouth and a mascot personality on a subject that has none.
+ *
+ * This asks for the chart an embroidery designer would work from — flat
+ * colour blocks the stitch grid can hold — and names what must never be
+ * added. It is NOT the naive "flat vector art / solid colours only" wording
+ * that produced childish drawings on 2026-08-12: the aesthetic is NAMED
+ * (vintage botanical field-guide / folk-art chart, professional) and colour
+ * is demanded to stay rich, so flat never collapses into dull or muddy.
+ *
+ * The prompt always precedes this block, so "the customer's own words above"
+ * is the customer's own request.
+ */
+export const EMBROIDERY_CHART_BRIEF = [
+  "professional hand-embroidery chart illustration in vintage botanical field-guide and folk-art chart style, refined and skilled",
+  "ONE single subject, centred, filling most of the frame",
+  "flat solid colour blocks, 6 to 12 distinct colours, rich saturated thread colours",
+  "crisp clean hard edges between colour areas, no soft transitions",
+  "no gradients, no shading, no highlights, no drop shadows, no painterly brushwork, no soft texture rendering, no photographic realism",
+  "plain flat white background, empty, no scene, no props, no border",
+  "no face, no eyes, no mouth, no smile, no cartoon character, no mascot, no anthropomorphic features, no cute personality — none of these unless the customer's own words above ask for them",
+  "no text, no watermark, no signature, no frame",
+].join(", ");
+
 /** Minimal Gemini generateContent response shape — only the fields this service reads. */
 interface GeminiGenerateContentResponse {
   candidates?: Array<{
@@ -55,14 +85,7 @@ export async function generateImageWithGemini(
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const model = premium ? GEMINI_PREMIUM_MODEL : GEMINI_IMAGE_MODEL;
-  const defaultStyle = [
-    "beautiful professional illustration, elegant refined artwork",
-    "rich detail, soft painterly shading and depth",
-    "graceful composition, one clear subject",
-    "subject fills most of the frame",
-    "clean white background",
-    "no text, no watermark, no frame, no border",
-  ].join(", ");
+  const defaultStyle = EMBROIDERY_CHART_BRIEF;
   const enhancedPrompt = styleHints
     ? `${prompt}, ${styleHints}`
     : `${prompt}, ${defaultStyle}`;
