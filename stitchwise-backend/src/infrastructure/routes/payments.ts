@@ -1,7 +1,10 @@
 import { Router, type Request, type Response } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authenticate } from "../middleware/auth";
-import { recordPendingSubscription } from "../../domain/pendingSubscription";
+import {
+  recordPendingSubscription,
+  clearPendingSubscriptionForEndedSubscription,
+} from "../../domain/pendingSubscription";
 import {
   createCheckoutSession,
   createPortalSession,
@@ -201,6 +204,22 @@ async function handleSubscriptionDeleted(
   const customerId = typeof customer === "string" ? customer : customer?.id;
   const subscriptionId =
     typeof subscription?.id === "string" ? subscription.id : undefined;
+
+  // A trial cancelled before the buyer created an account lives only in the
+  // pending hold — drop it, or the first signup/login would apply a plan that
+  // has already ended (free PRO forever).
+  const clearedHolds = await clearPendingSubscriptionForEndedSubscription(prisma, {
+    subscriptionId,
+    customerId,
+  });
+  if (clearedHolds > 0) {
+    console.error({
+      event: "pending_subscription_cancelled",
+      subscriptionId,
+      customerId,
+      cleared: clearedHolds,
+    });
+  }
 
   if (!customerId) {
     console.error({ event: "webhook_missing_customer", subscriptionId });
