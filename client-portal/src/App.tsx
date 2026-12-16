@@ -305,7 +305,7 @@ function AppContent() {
                 <span className="text-slate-800 font-bold text-base">StitchWise Studio</span>
               </Link>
               <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-                A premium platform for embroidery pattern-making, collage quilting, quilt block design, and a thriving creator marketplace.
+                A premium platform for embroidery pattern-making, collage quilting, and quilt block design.
               </p>
               <div className="flex items-center gap-2 text-blush-300 mt-1">
                 <Flower2 className="h-4 w-4" />
