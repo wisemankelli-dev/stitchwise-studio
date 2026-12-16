@@ -17,8 +17,8 @@ import { Refunds, Terms, Privacy, Contact } from './pages/Policies';
 import { PolicyLinks } from './components/PolicyLinks';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { Scissors, Heart, Sparkles, ShieldCheck, LayoutDashboard, CreditCard, Flower2, Camera, Grid3X3, LogIn, UserPlus, LogOut, User, ShoppingBag, Menu, X } from 'lucide-react';
-import { FloralDivider, DecorativeFlower } from './components/DecorativeSVGs';
+import { Scissors, Heart, Sparkles, LayoutDashboard, CreditCard, Flower2, Camera, Grid3X3, LogIn, UserPlus, LogOut, User, ShoppingBag, Menu, X } from 'lucide-react';
+import { FloralDivider } from './components/DecorativeSVGs';
 
 /**
  * Inner app content that has access to auth context.
@@ -338,14 +338,6 @@ function AppContent() {
                 <Heart className="h-4 w-4 text-blush-400" />
                 <span className="text-slate-400">Handmade with Love</span>
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                <ShieldCheck className="h-4 w-4 text-blush-400" />
-                <span className="text-slate-400">100% Perfect Patterns</span>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <DecorativeFlower size={16} />
-                <span className="text-slate-400">Creator Approved</span>
-              </div>
             </div>
 
           </div>
@@ -357,10 +349,6 @@ function AppContent() {
               <span className="font-bold text-blush-500">Create.</span>
               <span className="text-blush-300">Stitch.</span>
               <span className="font-bold text-blush-500">Inspire.</span>
-              <span className="mx-1 text-blush-200">|</span>
-              <span className="flex items-center gap-1">
-                Ref: <span className="font-mono text-blush-400">Owner Vision Verified</span>
-              </span>
             </div>
           </div>
 

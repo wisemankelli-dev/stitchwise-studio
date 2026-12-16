@@ -131,20 +131,6 @@ export const Login: React.FC = () => {
                   Keep me logged in
                 </label>
               </div>
-
-              <div className="text-xs">
-                <span className="text-slate-400">Hint:</span>{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('elena@stitchwise.studio');
-                    setPassword('password123');
-                  }}
-                  className="font-medium text-blush-600 hover:text-blush-500 hover:underline"
-                >
-                  Autofill Elena Demo
-                </button>
-              </div>
             </div>
 
             <div>
