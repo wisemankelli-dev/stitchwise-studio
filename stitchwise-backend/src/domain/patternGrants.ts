@@ -23,6 +23,8 @@ import {
   grantKindOf,
 } from "../infrastructure/data/patternGrantData";
 import type { CollageRepo } from "../infrastructure/db/collageRepo";
+import { isEmailConfigured, sendEmail } from "../infrastructure/services/emailService";
+import { patternReadyEmail } from "../infrastructure/services/emailTemplates/patternReadyEmail";
 
 const CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
@@ -167,6 +169,101 @@ async function grantCollageProject(
   return true;
 }
 
+/** The customer-facing name of a purchasable pattern, or null when unknown. */
+export function grantPatternName(patternId: string): string | null {
+  const grid = getPatternGrants()[patternId];
+  if (grid) return grid.name;
+  const collage = COLLAGE_GRANTS[patternId];
+  return collage ? collage.name : null;
+}
+
+/**
+ * True once we know `PatternPurchase.deliveryEmailedAt` exists in the database
+ * this process opened.
+ *
+ * The deploy ships a seed database that can be older than the schema (a publish
+ * resets the live DB to the seed, and the migration is not run at boot), so the
+ * column is added additively on first use. Failure is not fatal: the update that
+ * follows simply throws, is caught by the caller, and the grant stands.
+ */
+let deliveryColumnReady = false;
+
+async function ensureDeliveryColumn(prisma: PrismaClient): Promise<void> {
+  if (deliveryColumnReady) return;
+  const raw = (prisma as unknown as { $executeRawUnsafe?: (sql: string) => Promise<unknown> })
+    .$executeRawUnsafe;
+  if (typeof raw === "function") {
+    try {
+      await raw.call(
+        prisma,
+        'ALTER TABLE "PatternPurchase" ADD COLUMN "deliveryEmailedAt" DATETIME',
+      );
+    } catch {
+      // Already there (the normal case) — nothing to do.
+    }
+  }
+  deliveryColumnReady = true;
+}
+
+/**
+ * Send the "your pattern is ready" note for one fulfilled purchase.
+ *
+ * Exactly once per purchase: the row is claimed (`deliveryEmailedAt` set) before
+ * the provider is called, so two logins racing each other cannot both send. If
+ * the provider refuses, the claim is released so a later login retries.
+ *
+ * Never throws and never blocks the grant: no RESEND_API_KEY means the note is
+ * skipped silently (email is simply not configured), and any failure here is
+ * logged and swallowed.
+ */
+export async function sendPatternReadyEmail(
+  prisma: PrismaClient,
+  purchase: { id: string; email: string; patternId: string },
+): Promise<boolean> {
+  if (!isEmailConfigured()) return false;
+  try {
+    await ensureDeliveryColumn(prisma);
+
+    const claim = await prisma.patternPurchase.updateMany({
+      where: { id: purchase.id, deliveryEmailedAt: null },
+      data: { deliveryEmailedAt: new Date() },
+    });
+    if (!claim || claim.count === 0) return false; // already sent
+
+    const { subject, text } = patternReadyEmail({
+      patternName: grantPatternName(purchase.patternId) ?? "your pattern",
+      email: purchase.email,
+    });
+    const result = await sendEmail({ to: purchase.email, subject, text });
+
+    if (!result.ok) {
+      await prisma.patternPurchase
+        .updateMany({ where: { id: purchase.id }, data: { deliveryEmailedAt: null } })
+        .catch(() => undefined);
+      console.error({
+        event: "pattern_ready_email_failed",
+        patternId: purchase.patternId,
+        reason: result.reason,
+      });
+      return false;
+    }
+
+    console.log({
+      event: "pattern_ready_email_sent",
+      patternId: purchase.patternId,
+      email: purchase.email,
+    });
+    return true;
+  } catch (err) {
+    console.error({
+      event: "pattern_ready_email_error",
+      patternId: purchase.patternId,
+      error: String(err),
+    });
+    return false;
+  }
+}
+
 /**
  * Materialize any pending purchases for a user's email into the buyer's studios:
  * grid patterns become EmbroideryPattern records in the Designer, collages become
@@ -177,8 +274,10 @@ async function grantCollageProject(
  * logged, not fatal to auth), and one bad grant never blocks the others.
  *
  * The purchase's `kind` is derived from the grant registries (`grantKindOf`), so
- * no database column is needed — a new column would be missing from every
- * restored database snapshot and would break every PatternPurchase query.
+ * no database column is needed. The one column this path does use,
+ * `deliveryEmailedAt`, is added on first use (see `ensureDeliveryColumn`) and is
+ * only ever read through an explicit `select`, so a restored database snapshot
+ * that predates it still grants normally.
  */
 export async function materializePendingPurchases(
   prisma: PrismaClient,
@@ -189,6 +288,9 @@ export async function materializePendingPurchases(
   try {
     const pending = await prisma.patternPurchase.findMany({
       where: { email: email.toLowerCase().trim(), granted: false },
+      // Explicit columns only: a restored seed database can be older than the
+      // schema, and selecting `*` would fail on a column it has not got.
+      select: { id: true, email: true, patternId: true },
     });
     if (pending.length === 0) return 0;
     let granted = 0;
@@ -220,6 +322,9 @@ export async function materializePendingPurchases(
           email: purchase.email,
           userId,
         });
+        // "Your pattern is ready" — once per purchase, after it has landed.
+        // Failure here is logged and swallowed: it never un-grants a purchase.
+        await sendPatternReadyEmail(prisma, purchase);
       } catch (err) {
         console.error({
           event: "pattern_grant_item_error",
