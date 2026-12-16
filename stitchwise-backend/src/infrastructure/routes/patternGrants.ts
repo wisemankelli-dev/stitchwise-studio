@@ -49,6 +49,9 @@ export function createPatternGrantRouter(prisma: PrismaClient): Router {
       }
       const existing = await prisma.patternPurchase.findFirst({
         where: { email, patternId, granted: false },
+        // Explicit columns only — a restored snapshot may predate the delivery
+        // column, and selecting `*` would fail on it.
+        select: { id: true },
       });
       if (existing) {
         res.status(409).json({ error: "A pending purchase for this email already exists" });

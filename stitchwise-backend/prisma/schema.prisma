@@ -195,6 +195,7 @@ model PatternPurchase {
   email     String // buyer's checkout email (lowercased)
   patternId String // catalog id, e.g. "blank-stocking-template"
   granted   Boolean  @default(false) // true once an EmbroideryPattern was created
+  deliveryEmailedAt DateTime? // set when the "your pattern is ready" note was accepted by the mail provider
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
