@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { PolicyLinks } from '../components/PolicyLinks';
+import { api, type ContactField } from '../services/api';
 
 /**
  * Public policy pages: /refunds, /terms, /privacy, /contact.
@@ -155,20 +156,193 @@ export const Privacy: React.FC = () => (
   </PolicyLayout>
 );
 
-export const Contact: React.FC = () => (
-  <PolicyLayout title="Contact">
-    <p>
-      <strong className="font-semibold text-slate-800">Email:</strong>{' '}
-      <a
-        href="mailto:stitchwiseandco@gmail.com"
-        className="text-blush-600 hover:text-blush-700 underline font-semibold"
-      >
-        stitchwiseandco@gmail.com
-      </a>
-    </p>
-    <Section>
-      Tell us the email address you used at checkout and what went wrong, and we will sort it out. If you are
-      writing about a pattern, the pattern name helps.
-    </Section>
-  </PolicyLayout>
-);
+/** The address the form falls back to when the server cannot send mail. */
+export const CONTACT_EMAIL = 'stitchwiseandco@gmail.com';
+
+/** The three things the form asks for, in the order the fields appear. */
+type ContactFormStatus = 'idle' | 'sending' | 'sent';
+
+/**
+ * What the page says when the server would not send the message.
+ *
+ * `showFallback` puts the mailto: address back in front of the visitor, because
+ * a form that cannot deliver must never be a dead end.
+ */
+interface ContactFailure {
+  message: string;
+  showFallback: boolean;
+}
+
+/**
+ * The Contact page.
+ *
+ * The form posts to /api/contact (name, email, message) and reports exactly
+ * what happened: sending, sent, or one of four refusals the server can answer
+ * with. The email address stays on the page either way — if the form cannot
+ * work, the visitor still has a way to reach the business.
+ */
+export const Contact: React.FC = () => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState<ContactFormStatus>('idle');
+  const [failure, setFailure] = useState<ContactFailure | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ContactField, string>>>({});
+
+  const sending = status === 'sending';
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending) return;
+
+    setStatus('sending');
+    setFailure(null);
+    setFieldErrors({});
+
+    const result = await api.sendContactMessage({ name, email, message });
+
+    if (result.ok) {
+      setStatus('sent');
+      setName('');
+      setEmail('');
+      setMessage('');
+      return;
+    }
+
+    setStatus('idle');
+
+    if (result.status === 400) {
+      const errors = result.fieldErrors ?? {};
+      setFieldErrors(errors);
+      // A 400 with no field we recognise still has to say something.
+      setFailure(
+        Object.keys(errors).length > 0 ? null : { message: result.error, showFallback: false },
+      );
+      return;
+    }
+
+    if (result.status === 429) {
+      setFailure({ message: 'Too many messages, try again later', showFallback: false });
+      return;
+    }
+
+    if (result.status === 503) {
+      setFailure({ message: "Email isn't set up yet", showFallback: true });
+      return;
+    }
+
+    setFailure({ message: "Couldn't send, please email us directly", showFallback: true });
+  };
+
+  return (
+    <PolicyLayout title="Contact">
+      <p>
+        <strong className="font-semibold text-slate-800">Email:</strong>{' '}
+        <a
+          href="mailto:stitchwiseandco@gmail.com"
+          className="text-blush-600 hover:text-blush-700 underline font-semibold"
+        >
+          stitchwiseandco@gmail.com
+        </a>
+      </p>
+      <Section>
+        Tell us the email address you used at checkout and what went wrong, and we will sort it out. If you are
+        writing about a pattern, the pattern name helps.
+      </Section>
+
+      {status === 'sent' ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 font-semibold text-emerald-800"
+        >
+          Message sent — we&apos;ll reply to your email
+        </p>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <div>
+            <label htmlFor="contact-name" className="block font-semibold text-slate-800 mb-1">
+              Your name
+            </label>
+            <input
+              id="contact-name"
+              name="name"
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              disabled={sending}
+              autoComplete="name"
+              className="w-full rounded-xl border border-blush-200 px-3 py-2 text-slate-800 focus:border-blush-400 focus:outline-none disabled:opacity-60"
+            />
+            {fieldErrors.name && (
+              <p className="mt-1 text-xs font-semibold text-red-600">{fieldErrors.name}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="contact-email" className="block font-semibold text-slate-800 mb-1">
+              Your email
+            </label>
+            <input
+              id="contact-email"
+              name="email"
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              disabled={sending}
+              autoComplete="email"
+              className="w-full rounded-xl border border-blush-200 px-3 py-2 text-slate-800 focus:border-blush-400 focus:outline-none disabled:opacity-60"
+            />
+            {fieldErrors.email && (
+              <p className="mt-1 text-xs font-semibold text-red-600">{fieldErrors.email}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="contact-message" className="block font-semibold text-slate-800 mb-1">
+              Message
+            </label>
+            <textarea
+              id="contact-message"
+              name="message"
+              rows={6}
+              value={message}
+              onChange={e => setMessage(e.target.value)}
+              disabled={sending}
+              className="w-full rounded-xl border border-blush-200 px-3 py-2 text-slate-800 focus:border-blush-400 focus:outline-none disabled:opacity-60"
+            />
+            {fieldErrors.message && (
+              <p className="mt-1 text-xs font-semibold text-red-600">{fieldErrors.message}</p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={sending}
+            className="inline-flex items-center justify-center rounded-xl bg-blush-600 px-5 py-2.5 font-semibold text-white hover:bg-blush-700 disabled:opacity-60"
+          >
+            {sending ? 'Sending…' : 'Send message'}
+          </button>
+
+          {failure && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900"
+            >
+              <p className="font-semibold">{failure.message}</p>
+              {failure.showFallback && (
+                <p className="mt-1">
+                  <a
+                    href={`mailto:${CONTACT_EMAIL}`}
+                    className="text-blush-600 hover:text-blush-700 underline font-semibold"
+                  >
+                    Email us at {CONTACT_EMAIL}
+                  </a>
+                </p>
+              )}
+            </div>
+          )}
+        </form>
+      )}
+    </PolicyLayout>
+  );
+};

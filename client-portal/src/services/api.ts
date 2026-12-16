@@ -2360,9 +2360,96 @@ class ApiClient {
     if (deleted.served) return;
     this.patternStore = this.patternStore.filter(p => p.id !== id);
   }
+  /**
+   * Sends a message from the public Contact page (POST /api/contact).
+   *
+   * Never throws: the caller gets a result it can show word for word. The
+   * status is carried so the page can tell "your form has a typo" (400, with
+   * per-field messages) from "you are sending too fast" (429) from "email is
+   * not set up on this server" (503) from "the provider refused it" (502).
+   * `status: 0` means the request never reached the server.
+   */
+  async sendContactMessage(input: ContactMessageInput): Promise<ContactSendResult> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiBaseUrl}/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: input.name.trim(),
+          email: input.email.trim(),
+          message: input.message.trim(),
+        }),
+      });
+    } catch {
+      return { ok: false, status: 0, error: 'The message could not be sent.' };
+    }
+
+    if (response.ok) return { ok: true };
+
+    const payload = await response.json().catch(() => null as unknown);
+    const body = (payload ?? {}) as { error?: unknown; details?: unknown };
+    const error = typeof body.error === 'string' ? body.error : '';
+
+    if (response.status === 400) {
+      const fieldErrors = contactFieldErrors(body.details);
+      return {
+        ok: false,
+        status: 400,
+        error: error || 'Please check the form.',
+        ...(Object.keys(fieldErrors).length > 0 ? { fieldErrors } : {}),
+      };
+    }
+
+    return {
+      ok: false,
+      status: response.status,
+      error: error || 'The message could not be sent.',
+    };
+  }
+}
+
+/** The fields of the public Contact form. */
+export interface ContactMessageInput {
+  name: string;
+  email: string;
+  message: string;
+}
+
+export type ContactField = keyof ContactMessageInput;
+
+/**
+ * What POST /api/contact answered. A 400 carries per-field messages (the server
+ * sends zod `details`), which the page shows under the field that caused it.
+ */
+export type ContactSendResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /** HTTP status, or 0 when the request never reached the server. */
+      status: number;
+      error: string;
+      fieldErrors?: Partial<Record<ContactField, string>>;
+    };
+
+/** Turns zod issues from a 400 into one message per form field. */
+function contactFieldErrors(details: unknown): Partial<Record<ContactField, string>> {
+  const fieldErrors: Partial<Record<ContactField, string>> = {};
+  if (!Array.isArray(details)) return fieldErrors;
+  for (const issue of details) {
+    const path = (issue as { path?: unknown })?.path;
+    const message = (issue as { message?: unknown })?.message;
+    if (!Array.isArray(path) || typeof message !== 'string') continue;
+    const field: unknown = path[0];
+    if (field === 'name' || field === 'email' || field === 'message') {
+      if (!fieldErrors[field]) fieldErrors[field] = message;
+    }
+  }
+  return fieldErrors;
 }
 
 export const api = new ApiClient();
+
 
 // ==================== AI COLLAGE GENERATION TYPES ====================
 
