@@ -2407,6 +2407,153 @@ class ApiClient {
       error: error || 'The message could not be sent.',
     };
   }
+
+  /**
+   * Asks for a reset link (POST /api/auth/forgot-password).
+   *
+   * The server answers 200 with the same neutral words whether or not the
+   * address has an account, so the page shows that answer as it arrived and
+   * never tells a visitor which addresses are registered here. A failure that
+   * is not about any one address (too many requests, no email service) is
+   * reported as such, which also reveals nothing about the address.
+   */
+  async requestPasswordReset(email: string): Promise<PasswordResetRequestResult> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiBaseUrl}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+    } catch {
+      return { ok: false, status: 0, error: PASSWORD_RESET_UNREACHABLE };
+    }
+
+    const payload = await response.json().catch(() => null as unknown);
+    const body = (payload ?? {}) as { error?: unknown; message?: unknown; details?: unknown };
+
+    if (response.ok) {
+      const message =
+        typeof body.message === 'string' && body.message.trim().length > 0
+          ? body.message
+          : PASSWORD_RESET_NEUTRAL_MESSAGE;
+      return { ok: true, message };
+    }
+
+    return {
+      ok: false,
+      status: response.status,
+      error: passwordRequestError(body, response.status),
+    };
+  }
+
+  /**
+   * Spends a reset link (POST /api/auth/reset-password).
+   *
+   * 200 means the password is changed. A 400 carries the server's own words:
+   * the same sentence for a link that is unknown, already used or past its
+   * thirty minutes, and the password rule's sentence when the new password is
+   * too short. Those words are what the page shows, so a customer reads what
+   * actually happened to her link.
+   */
+  async resetPassword(token: string, password: string): Promise<PasswordResetResult> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiBaseUrl}/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token.trim(), password }),
+      });
+    } catch {
+      return { ok: false, status: 0, error: PASSWORD_RESET_UNREACHABLE };
+    }
+
+    const payload = await response.json().catch(() => null as unknown);
+    const body = (payload ?? {}) as { error?: unknown; message?: unknown; details?: unknown };
+
+    if (response.ok) {
+      const message =
+        typeof body.message === 'string' && body.message.trim().length > 0
+          ? body.message
+          : PASSWORD_RESET_DONE_MESSAGE;
+      return { ok: true, message };
+    }
+
+    return { ok: false, status: response.status, error: passwordResetError(body, response.status) };
+  }
+}
+
+/** The answer to every reset request, whatever the address is. */
+export const PASSWORD_RESET_NEUTRAL_MESSAGE =
+  'If an account exists for that email, a link to reset the password is on its way. ' +
+  'Check your inbox, including the spam folder.';
+
+/** Shown after a link was spent successfully. */
+export const PASSWORD_RESET_DONE_MESSAGE =
+  'Your password has been changed. Sign in with your new password.';
+
+/** The one message for a request that never reached the server. */
+const PASSWORD_RESET_UNREACHABLE = 'We could not reach the server. Please try again.';
+
+/**
+ * What POST /api/auth/forgot-password answered. `ok` means the neutral message
+ * is on screen; a refusal carries the reason the page shows (429 too many
+ * requests, 503 no email service) — never anything about the address itself.
+ */
+export type PasswordResetRequestResult =
+  | { ok: true; message: string }
+  | { ok: false; status: number; error: string };
+
+/** What POST /api/auth/reset-password answered. */
+export type PasswordResetResult =
+  | { ok: true; message: string }
+  | { ok: false; status: number; error: string };
+
+/** The first per-field message the server sent for `field`, if any. */
+function fieldIssueMessage(details: unknown, field: string): string | undefined {
+  if (!Array.isArray(details)) return undefined;
+  for (const issue of details) {
+    const path = (issue as { path?: unknown })?.path;
+    const message = (issue as { message?: unknown })?.message;
+    if (!Array.isArray(path) || typeof message !== 'string') continue;
+    if (path[0] === field) return message;
+  }
+  return undefined;
+}
+
+/** Turns a refused reset request into the sentence the page shows. */
+function passwordRequestError(body: { error?: unknown; details?: unknown }, status: number): string {
+  const error = typeof body.error === 'string' ? body.error.trim() : '';
+
+  if (status === 503) {
+    return "We can't send email right now, so the reset link can't reach you. Use the Contact page and we'll help you back in.";
+  }
+  if (status === 400) {
+    return fieldIssueMessage(body.details, 'email') || error || 'That email address does not look right.';
+  }
+  if (status === 429) {
+    return error || 'Too many reset requests. Please try again later.';
+  }
+  return error || 'The reset link could not be sent. Please try again.';
+}
+
+/** Turns a refused reset into the sentence the page shows. */
+function passwordResetError(body: { error?: unknown; details?: unknown }, status: number): string {
+  const error = typeof body.error === 'string' ? body.error.trim() : '';
+
+  if (status === 400) {
+    // A short password is explained under `details`; that sentence beats
+    // "Validation failed". An unknown/expired/used link arrives as `error`.
+    return (
+      fieldIssueMessage(body.details, 'password') ||
+      error ||
+      'This reset link is not valid. It may have expired or already been used — request a new one.'
+    );
+  }
+  if (status === 429) {
+    return error || 'Too many attempts. Please try again later.';
+  }
+  return error || 'The password could not be changed. Please try again.';
 }
 
 /** The fields of the public Contact form. */

@@ -13,6 +13,8 @@ import { QuiltBlockStudio } from './pages/QuiltBlockStudio';
 import { PatternLibrary } from './pages/PatternLibrary';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
+import { ForgotPassword } from './pages/ForgotPassword';
+import { ResetPassword } from './pages/ResetPassword';
 import { Refunds, Terms, Privacy, Contact } from './pages/Policies';
 import { PolicyLinks } from './components/PolicyLinks';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -265,6 +267,8 @@ function AppContent() {
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/submit-project" element={<SubmitProject />} />
           <Route path="/designer" element={
