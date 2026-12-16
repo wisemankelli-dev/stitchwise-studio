@@ -28,6 +28,27 @@ model User {
   quiltBlockProjects    QuiltBlockProject[]
   showcasePhotos        ShowcasePhoto[]
   embroideryPatterns    EmbroideryPattern[]
+  passwordResetTokens   PasswordResetToken[]
+}
+
+// ─── Password Reset ────────────────────────────────────────────────────────
+
+/// One single-use password-reset token. Only the SHA-256 hash of the token is
+/// stored, so a copy of this table can never be turned back into a working
+/// reset link. `usedAt` is set the moment the token is spent; every other
+/// outstanding token for the same user is deleted in the same transaction.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ─── Project Inquiry ───────────────────────────────────────────────────────
