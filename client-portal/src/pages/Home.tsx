@@ -5,7 +5,6 @@ import { FeaturedPatterns, useLibraryPatterns, PROMO_ASSETS } from '../component
 import {
   Palette,
   Sparkles,
-  ShoppingBag,
   CheckCircle2,
   Heart,
   Flame,
@@ -44,17 +43,11 @@ export const Home: React.FC = () => {
       description: 'A responsive digital thread box. Tweak and custom-paint layouts manually. A pixel-perfect digital vector representation of physical needlework hoops.',
       icon: Palette,
     },
-    {
-      title: 'Creator Marketplace',
-      description: 'Discover, share, and sell digital pattern assets. A thriving hub connecting professional digitizers, enthusiastic hobbyists, and craft shop owners.',
-      icon: ShoppingBag,
-    },
   ];
   const highlights = [
     'Print-ready pattern sheets (PDF) and PNG exports of every design you make.',
     'Simple, modern, highly intuitive layout suited for crafters of all skill levels.',
     'Built-in inventory manager to track thread counts, needle colors, and active steps.',
-    'Rich user community to share creative designs, hand-crafted feedback, and tutorials.',
   ];
   return (
     <div className="bg-floral-soft min-h-screen">

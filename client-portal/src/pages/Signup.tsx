@@ -218,7 +218,7 @@ export const Signup: React.FC = () => {
             <div className="flex gap-2.5 text-xs text-slate-500">
               <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                By registering, you automatically receive access to our <span className="font-semibold text-slate-700">Hobbyist Tier</span>, allowing 16x16 grid design, standard DMC palettes, and infinite hand embroidery PDF exports.
+                By registering, you automatically receive access to our <span className="font-semibold text-slate-700">Hobbyist Tier</span> — 2 pattern generations a day, 10 a month.
               </p>
             </div>
           </div>

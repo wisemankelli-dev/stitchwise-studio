@@ -91,7 +91,7 @@ describe('FeaturedPatterns — landing shop window (designer kit design)', () =>
     expect(screen.getByText('Rooster')).toBeTruthy();
     expect(screen.getByText('$2.50')).toBeTruthy();
     expect(screen.getByText('$4.50')).toBeTruthy();
-    expect(screen.getByText('Best Seller')).toBeTruthy();
+    expect(screen.queryByText('Best Seller')).toBeNull();
     expect(screen.getByText('Collage Quilt')).toBeTruthy();
     // Kit benefit + specs lines.
     expect(screen.getByText('A lifelike trout in 13 DMC colors — yours to edit.')).toBeTruthy();

@@ -45,7 +45,7 @@ interface KitCopy {
 }
 const KIT_COPY: Record<string, KitCopy> = {
   'rainbow-trout': {
-    badge: 'Best Seller',
+    badge: '',
     benefit: 'A lifelike trout in 13 DMC colors — yours to edit.',
     specs: '100 × 100 stitches · 14ct · ~9,950 stitches',
     imageUrl: PROMO_ASSETS.troutProduct,
