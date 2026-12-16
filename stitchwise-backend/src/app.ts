@@ -3,7 +3,7 @@ import path from "node:path";
 import cors from "cors";
 import { applyProxyTrust, createApiRateLimiter } from "./infrastructure/http/rateLimit";
 import { PrismaClient } from "@prisma/client";
-import { createHealthRouter, createInquiryRouter, createWorkshopRouter, createStitchRouter, createAuthRouter, createPaymentRouter, createStripeWebhookRouter, resolveWebhookPath, createMarketplaceRouter, createCollageRouter, createShowcaseRouter, createFabricEstimatorRouter, createQuiltBlockRouter, createAIEmbroideryRouter, createAICollageRouter, createAIUsageRouter, createEstimatorRouter, createPatternEditorRouter, createPatternExportRouter, createLineArtRouter, createTextToImageRouter, createAIJobsRouter, createPatternPersistenceRouter, createPatternsRouter, createPatternGrantRouter, createAdminDbBackupRouter, createAdminDbSeedRouter } from "./infrastructure/routes";
+import { createHealthRouter, createInquiryRouter, createWorkshopRouter, createStitchRouter, createAuthRouter, createPaymentRouter, createStripeWebhookRouter, resolveWebhookPath, createMarketplaceRouter, createCollageRouter, createShowcaseRouter, createFabricEstimatorRouter, createQuiltBlockRouter, createAIEmbroideryRouter, createAICollageRouter, createAIUsageRouter, createEstimatorRouter, createPatternEditorRouter, createPatternExportRouter, createLineArtRouter, createTextToImageRouter, createAIJobsRouter, createPatternPersistenceRouter, createPatternsRouter, createPatternGrantRouter, createAdminDbBackupRouter, createAdminDbSeedRouter, createContactRouter } from "./infrastructure/routes";
 import { ensureDatabaseReady, ensureDatabaseUsable } from "./infrastructure/db/dbSelfHeal";
 import { loadGrantData } from "./infrastructure/data/patternGrantData";
 import { PrismaProjectInquiryRepo, PrismaWorkshopRepo, PrismaMarketplaceRepo, PrismaCollageRepo, PrismaShowcaseRepo, PrismaQuiltBlockRepo } from "./infrastructure/db";
@@ -115,6 +115,8 @@ export async function createApp(): Promise<express.Application> {
   app.use("/api/library", createPatternGrantRouter(prisma));
   app.use("/api", createAdminDbBackupRouter(prisma));
   app.use("/api", createAdminDbSeedRouter(prisma));
+  // Outbound email (gap 57): the public contact form and the admin test send.
+  app.use("/api", createContactRouter());
   app.use("/api/patterns", createPatternPersistenceRouter(prisma));
   app.use("/api/patterns", createPatternEditorRouter(prisma));
   app.use("/api/patterns", createPatternExportRouter(prisma));
